@@ -1340,5 +1340,154 @@ window.INTERVIEW_POSTS = [
       { title: 'Deadlock (The Java Tutorials) - Oracle', url: 'https://docs.oracle.com/javase/tutorial/essential/concurrency/deadlock.html', supports: '官方对死锁的定义：两个或多个线程互相永久阻塞等待' },
       { title: 'ThreadMXBean (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/management/ThreadMXBean.html', supports: 'findDeadlockedThreads 检测监视器与可拥有同步器构成的死锁环；findMonitorDeadlockedThreads 只检测监视器死锁' }
     ]
+  },
+  {
+    id: 'jvm-runtime-data-areas',
+    title: 'JVM 运行时数据区怎么划分？哪些线程私有、哪些共享？',
+    category: 'JVM',
+    date: '2026-12-01',
+    time: '23:10',
+    read: 7,
+    hot: true,
+    tags: ['JVM', '运行时数据区', 'OOM'],
+    summary: '六块区域：程序计数器、Java 虚拟机栈、本地方法栈、堆、方法区、运行时常量池；前三块跟线程走，后三块线程共享。「程序计数器唯一不会 OOM」不是规范原句，而是规范只在它这一节没列异常条件。',
+    sections: [
+      { h: '30 秒速答', html: '<p>按生命周期分两组就能背：</p><ul><li><strong>线程私有</strong>：程序计数器、Java 虚拟机栈、本地方法栈——随线程创建，随线程销毁。</li><li><strong>线程共享</strong>：堆、方法区、运行时常量池——随虚拟机启动创建，退出才销毁。</li></ul><p>JVMS 原文：<code>Some of these data areas are created on Java Virtual Machine start-up and are destroyed only when the Java Virtual Machine exits. Other data areas are per thread.</code></p>' },
+      { h: '六块区域各存什么', html: '<ul><li><strong>程序计数器</strong>：每个 JVM 线程都有自己的 <code>pc</code> 寄存器，保存当前执行的字节码地址；执行 native 方法时值为 undefined。</li><li><strong>Java 虚拟机栈</strong>：每线程一个私有栈，<code>A Java Virtual Machine stack stores frames</code>。栈帧里有局部变量表、操作数栈、动态链接、返回地址。栈深度超限抛 <code>StackOverflowError</code>；可扩展但申请不到内存抛 <code>OutOfMemoryError</code>。</li><li><strong>本地方法栈</strong>：为 native 方法服务；规范允许实现不提供，提供时通常也是每线程一个。</li><li><strong>堆</strong>：<code>shared among all Java Virtual Machine threads</code>，类实例和数组的内存从这里分配，是 GC 的主战场。</li><li><strong>方法区</strong>：同样线程共享，存类信息、常量、静态变量、编译后的代码等。</li><li><strong>运行时常量池</strong>：每个类/接口一份，<code>Each run-time constant pool is allocated from the Java Virtual Machine\'s method area</code>。</li></ul>' },
+      { h: '两个容易背错的点', html: '<p><strong>1. 「程序计数器唯一不会 OOM」要换个说法。</strong> JVMS 2.5 并没有这句原文；准确说法是：其他区域小节都明确列出了 <code>StackOverflowError</code> 或 <code>OutOfMemoryError</code>，而 pc 寄存器小节没有列任何异常条件。面试时这么说，比背一句来路不明的结论稳。</p><p><strong>2. 方法区 ≠ 永久代。</strong> 方法区是规范里的逻辑区域，永久代/元空间是具体实现对它的落地。Oracle 排障文档明确说 JDK 8 的类元数据分配在 native memory（metaspace），耗尽时抛 <code>OutOfMemoryError: Metaspace</code>；把它和堆混为一谈会直接答错 OOM 定位方向。</p>' },
+      { h: '场景与取舍', html: '<p>这道题真正的用途是<strong>给 OOM 定位分区</strong>：报 <code>Java heap space</code> 去查堆；报 <code>Metaspace</code> 去查类元数据/类加载器；出现 <code>StackOverflowError</code> 去查递归和栈深度。区域判断错了，后面所有工具都白用。</p>' },
+      { h: '高频追问', html: '<p><strong>Q：虚拟机栈会被 GC 吗？</strong> A：栈帧随方法调用/返回自动入栈出栈，不由 GC 回收；但栈帧里的局部变量可以引用堆对象，那部分对象仍受 GC 管理。</p><p><strong>Q：运行时常量池在堆里吗？</strong> A：按 JVMS，它从方法区分配；不要因为它装着字符串常量就答「在堆里」。</p>' },
+      { h: '易错点', html: '<ul><li>把「本地方法栈」和「Java 虚拟机栈」说成同一个东西：前者服务 native 方法，后者服务 Java 方法。</li><li>说 pc 寄存器存的是字节码本身——存的是当前执行位置。</li><li>把「方法区」直接等同于某个 JDK 版本的永久代/元空间实现。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '【面试特集】JVM 内存与对象', url: 'https://gitcode.csdn.net/6a0533660a2f6a37c5a9f54f.html', note: '公开题集，Q1 即「JVM 内存模型（运行时数据区）？」' },
+      { title: '【面试】JVM - CSDN DevPress', url: 'https://devpress.csdn.net/v1/article/detail/161197076', note: '公开面试题整理，含运行时数据区详解' },
+      { title: 'JVM 核心基础｜运行时数据区、类加载过程、双亲委派模型', url: 'https://openeuler.csdn.net/6add612f536f457592b204be.html', note: '公开高频题汇总，含「程序计数器会不会 OOM」' }
+    ],
+    refs: [
+      { title: 'Java Virtual Machine Specification SE 8, 2.5 Runtime Data Areas', url: 'https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-2.html#jvms-2.5', supports: '六块区域的权威定义、线程共享/私有归属、各区域列出的 Error 条件' },
+      { title: 'Understand the OutOfMemoryError Exception - Oracle Java SE 8 Troubleshooting Guide', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/troubleshoot/memleaks002.html', supports: 'JDK 8 类元数据分配在 native memory（metaspace），耗尽抛 OutOfMemoryError: Metaspace' }
+    ]
+  },
+  {
+    id: 'jvm-object-creation-layout',
+    title: '一个对象是怎么创建出来的？对象在内存里长什么样？',
+    category: 'JVM',
+    date: '2026-12-01',
+    time: '23:12',
+    read: 8,
+    hot: true,
+    tags: ['JVM', '对象创建', '对象头'],
+    summary: '五步：类加载检查 → 分配内存（指针碰撞/空闲列表，TLAB 走线程私有快路径）→ 零值初始化 → 设置对象头 → 执行构造方法。对象头 + 实例数据 + 对齐填充是 HotSpot 的布局，不是 JVM 规范强制的结构。',
+    sections: [
+      { h: '30 秒速答', html: '<p>遇到 <code>new</code>，HotSpot 大致走五步：<strong>①类加载检查 → ②分配内存 → ③零值初始化 → ④设置对象头 → ⑤执行构造方法 <code>&lt;init&gt;</code></strong>。内存布局是<strong>对象头 + 实例数据 + 对齐填充</strong>。注意最后一句是 HotSpot 的实现，JVM 规范并不规定对象内部长什么样。</p>' },
+      { h: '为什么是这个顺序', html: '<p><strong>类加载检查</strong>：<code>new</code> 指令要先确认类已被加载、解析、初始化，否则先走类加载流程。</p><p><strong>分配内存</strong>：两种策略由堆是否规整决定——堆规整用<strong>指针碰撞</strong>（移动分界指针），不规整用<strong>空闲列表</strong>（找一块足够大的连续空间）。多线程同时分配会冲突，HotSpot 的主要手段是 <strong>TLAB</strong>：OpenJDK 源码里明确有 <code>allocate_from_tlab</code> 与 <code>allocate_from_tlab_slow</code>，并注明 <code>All TLAB allocations must go through this</code>——大部分分配走线程私有缓冲区，慢路径才需要额外处理。对象大小在类加载完成后就能确定。</p><p><strong>零值初始化 → 设置对象头 → 执行构造方法</strong>：先把实例字段置为 0/false/null，保证字段不赋值也能读；再填对象头；最后才执行 <code>&lt;init&gt;</code> 把字段改成你写的值。所以<strong>零值初始化一定发生在构造函数之前</strong>。</p>' },
+      { h: '对象在内存里长什么样', html: '<p>JVMS 的原话是：<code>The Java Virtual Machine does not mandate any particular internal structure for objects.</code> 所以「三段式布局」是 HotSpot 的实现事实，不是规范。</p><p>在 HotSpot 里，对象头至少有两个字段（OpenJDK 8u <code>oop.hpp</code> 里的 <code>oopDesc</code>）：</p><ul><li><code>volatile markOop _mark</code>：标记字段，存放哈希码、GC 分代年龄、锁状态等运行时数据。</li><li><code>union _metadata { Klass* _klass; narrowKlass _compressed_klass; }</code>：类型指针， JVM 靠它知道这个对象属于哪个类。</li></ul><p>后面是<strong>实例数据</strong>（父类和本类的字段）与<strong>对齐填充</strong>（占位、保证对齐）。</p>' },
+      { h: '场景与取舍', html: '<p>规范层面，JVMS 明确所有类实例和数组的内存都从堆分配；实现层面，JIT 可以基于逃逸分析做标量替换，把可替换对象的分配从生成的代码里消除。这里有个官方明确的纠偏点：Oracle 文档写道 <code>It does not replace a heap allocation with a stack allocation for non-globally escaping objects</code>——<strong>做标量替换/消除分配，不等于把对象搬到栈上</strong>。答题顺序是：<strong>先说规范语义，再补实现优化</strong>，不要一上来就说「对象不一定在堆上」而把规范答没了。</p>' },
+      { h: '高频追问', html: '<p><strong>Q：为什么要有对齐填充？</strong> A：HotSpot 要求对象大小按平台字长对齐，实例数据部分不整齐时补占位，访问更高效。</p><p><strong>Q：对象头里的 mark word 存什么？</strong> A：哈希码、GC 分代年龄、锁状态标志等运行时元数据；从源码的 <code>_mark</code> 字段能直接对应上。</p>' },
+      { h: '易错点', html: '<ul><li>把「零值初始化」和「构造函数赋值」说成一回事——前者在前，后者在后。</li><li>把 HotSpot 的「对象头 + 实例数据 + 对齐填充」说成 JVM 规范规定。</li><li>只背「指针碰撞/空闲列表」，答不出 TLAB 解决的是多线程分配冲突。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '高频八股：new 一个对象在堆中的历程', url: 'https://cloud.tencent.com/developer/article/1945814', note: '公开题集，含面试官问答式原题与背诵版' },
+      { title: '面试题：JVM 在 Java 堆中对对象的创建、内存结构、访问方式', url: 'https://time.geekbang.org/column/article/400775', note: '公开面试专栏，明确以「面试题」命名' },
+      { title: '深入理解 Java 内存区域（最新版面试题）', url: 'https://developer.cloud.tencent.com/article/2302648', note: '公开面试题整理，含对象创建过程与内存布局' }
+    ],
+    refs: [
+      { title: 'Java Virtual Machine Specification SE 8, 2.5 / 2.7', url: 'https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-2.html', supports: '类实例与数组从堆分配；JVM 不规定对象的内部结构' },
+      { title: 'OpenJDK 8u - oop.hpp', url: 'https://raw.githubusercontent.com/openjdk/jdk8u/master/hotspot/src/share/vm/oops/oop.hpp', supports: 'HotSpot 对象头实现：volatile markOop _mark 与 Klass* / narrowKlass 类型指针' },
+      { title: 'OpenJDK 8u - collectedHeap.hpp', url: 'https://raw.githubusercontent.com/openjdk/jdk8u/master/hotspot/src/share/vm/gc_interface/collectedHeap.hpp', supports: 'allocate_from_tlab 快路径与 slow 路径、TLAB 是 thread-local allocation buffer' },
+      { title: 'Java HotSpot VM Performance Enhancements - Oracle', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/vm/performance-enhancements-7.html', supports: '逃逸分析的状态分类、标量替换消除分配；官方明确不会把堆分配替换成栈分配' }
+    ]
+  },
+  {
+    id: 'jvm-references-gc-algorithms',
+    title: '强、软、弱、虚四种引用有什么区别？常见 GC 算法有哪些？',
+    category: 'JVM',
+    date: '2026-12-01',
+    time: '23:14',
+    read: 9,
+    hot: true,
+    tags: ['JVM', '引用类型', 'GC算法'],
+    summary: '强可达对象不会因内存不足被回收；软引用由 GC 根据内存需求酌情清除，弱引用在可达性变化后清除，虚引用只用于回收后的通知。算法主干是标记-清除、复制、标记-整理，分代是把它们组合起来。',
+    sections: [
+      { h: '30 秒速答', html: '<p>按可达性从强到弱背：<strong>强 → 软 → 弱 → 虚 → 不可达</strong>。强引用在就不会回收；软引用适合内存敏感缓存；弱引用不阻止 key/value 被回收；虚引用拿不到对象，只用于善后通知。GC 算法三种：<strong>标记-清除、复制、标记-整理</strong>，现代收集器用分代把它们组合起来。</p>' },
+      { h: '四种引用的准确说法', html: '<p>Java 8 的 <code>java.lang.ref</code> 包说明得很清楚：包里提供的是<strong>三种引用对象</strong>——软、弱、虚；<strong>强可达不是一种 Reference 子类</strong>，它是「能沿普通引用被线程访问到」的状态。这是比背「四种引用类」更准的说法。</p><ul><li><strong>强可达</strong>：<code>An object is strongly reachable if it can be reached by some thread without traversing any reference objects.</code> 新对象默认强可达。</li><li><strong>软可达</strong>：不是强可达，但能沿软引用到达。官方定位：<code>Soft references are for implementing memory-sensitive caches</code>，GC 根据内存需求自行决定是否清除。</li><li><strong>弱可达</strong>：既不强也不软，只能沿弱引用到达；弱引用被清除后对象才有资格进入 finalize。官方定位：<code>weak references are for implementing canonicalizing mappings</code>，典型是 <code>WeakHashMap</code>。</li><li><strong>虚可达</strong>：前面都不是，已 finalize，且有虚引用指向它。官方定位：<code>phantom references are for scheduling post-mortem cleanup actions</code>，需配合 <code>ReferenceQueue</code> 收到通知。</li><li><strong>不可达</strong>：<code>unreachable, and therefore eligible for reclamation</code>。</li></ul>' },
+      { h: '三种基础算法怎么选', html: '<ul><li><strong>标记-清除</strong>：先标记存活，再清除未标记的。CMS 就是 concurrent mark-sweep；它把大部分标记与清理工作和应用线程并发执行，代价是会产生空闲块，分配不满足时出现 <code>concurrent mode failure</code>（官方 GC 调优指南）。</li><li><strong>复制</strong>：把存活对象复制到另一块区域。年轻代在 Eden 与两个 Survivor 之间复制，<code>One survivor space is empty at any time, and serves as the destination of any live objects in eden</code>。成本与存活对象数量成正比，适合「大部分对象朝生夕死」的区域。</li><li><strong>标记-整理</strong>：把存活对象向一端移动后清理边界外内存。官方把老年代的多线程整理称为 <code>parallel compaction</code>。</li></ul><p><strong>分代不是第四种算法</strong>，而是把算法按对象年龄组合：Oracle 说 <code>generational collection exploits several empirically observed properties</code>，核心是弱分代假说——<code>most objects survive for only a short period of time</code>。</p>' },
+      { h: '场景与取舍', html: '<p>做缓存且希望内存紧张时自动释放 → 软引用；做 key 不阻塞回收的映射 → 弱引用；需要对象回收后收到通知做清理 → 虚引用 + <code>ReferenceQueue</code>。选收集器同理：响应时间优先、能接受与 GC 共享 CPU → CMS/G1；吞吐优先、停顿要求宽松 → Parallel；小数据集 → Serial。官方建议先让 VM 自己选，调堆仍不达标再换收集器。</p>' },
+      { h: '高频追问', html: '<p><strong>Q：循环引用的对象能被回收吗？</strong> A：能。官方判定标准是「无法从运行程序中的任何指针到达」，不是「有没有对象引用我」。互相引用但整体不可达的两个对象都会被回收。</p><p><strong>Q：软引用对象一定不会被回收吗？</strong> A：不一定。<code>cleared at the discretion of the garbage collector in response to memory demand</code>，内存紧张时会被清除。</p>' },
+      { h: '易错点', html: '<ul><li>把「四种引用」说成四个 Reference 子类——强可达不是引用对象类型。</li><li>说虚引用能拿到对象本身：它的用途是收到回收通知，不是访问对象。</li><li>把「分代收集」当成一种独立算法，答不出它是算法组合 + 弱分代假说。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '面试必杀技：图解 JVM 垃圾回收机制与核心算法（中篇）', url: 'https://devpress.csdn.net/v1/article/detail/159202580', note: '公开面试向文章，按「面试官追问」组织四种引用与 GC 算法' },
+      { title: 'JVM 高频八股文：从内存区域到垃圾回收，一篇搞懂常见面试题', url: 'https://devpress.csdn.net/v1/article/detail/160774140', note: '公开面试题清单，含四种引用与三种算法' },
+      { title: 'Java 面试高频知识点汇总：垃圾回收（GC）机制专题', url: 'https://cloud.tencent.com/developer/article/1704592', note: '公开高频题整理' }
+    ],
+    refs: [
+      { title: 'java.lang.ref package summary (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/ref/package-summary.html', supports: '强/软/弱/虚/不可达五级可达性的权威定义与各自用途' },
+      { title: 'HotSpot VM Garbage Collection Tuning Guide, 3 Generations - Oracle', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/vm/gctuning/generations.html', supports: '弱分代假说、年轻代 Eden/Survivor 复制、minor/major collection 定义' },
+      { title: '8 Concurrent Mark Sweep Collector - Oracle', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/vm/gctuning/cms.html', supports: 'CMS 并发标记清理、concurrent mode failure、floating garbage' },
+      { title: '5 Available Collectors - Oracle', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/vm/gctuning/collectors.html', supports: 'Serial/Parallel/CMS/G1 的定位与选择建议、parallel compaction' }
+    ]
+  },
+  {
+    id: 'jvm-promotion-gc-types',
+    title: '对象什么时候进入老年代？Minor、Major、Full GC 有什么区别？',
+    category: 'JVM',
+    date: '2026-12-01',
+    time: '23:16',
+    read: 8,
+    hot: true,
+    tags: ['JVM', '分代', 'GC'],
+    summary: '对象在 Eden 出生，Minor GC 存活后复制到 Survivor 并累计年龄；达到 VM 动态选择的阈值，或 Survivor 装不下，就进入老年代。Oracle 官方口径：minor collection 只收年轻代，major collection 收整个堆。',
+    sections: [
+      { h: '30 秒速答', html: '<p>堆分年轻代和老年代，年轻代再分 Eden 和两个 Survivor。对象大多在 Eden 出生；<strong>Minor GC 只收年轻代</strong>，存活对象复制到 Survivor 并增加「年龄」，达到阈值或 Survivor 放不下就晋升老年代；老年代满了做 <strong>major collection，回收整个堆</strong>。先说口径：<code>Major GC</code> / <code>Full GC</code> 在不同资料里定义不完全一致。</p>' },
+      { h: '为什么要分代', html: '<p>Oracle 的原话：<code>the weak generational hypothesis, which states that most objects survive for only a short period of time</code>。基于此，<code>The vast majority of objects are allocated in a pool dedicated to young objects (the young generation), and most objects die there.</code> 所以只扫年轻代就能用很小的成本换回大量空间，老年代回收频率低，但单次成本更高。</p>' },
+      { h: '晋升路径（按官方说法）', html: '<ol><li><strong>复制次数达到阈值</strong>：官方说 <code>At each garbage collection, the virtual machine chooses a threshold number, which is the number times an object can be copied before it is tenured. This threshold is chosen to keep the survivors half full.</code> 可用 <code>-XX:+PrintTenuringDistribution</code> 观察。网上常背的「默认 15」是特定版本/配置的说法，<strong>不要当规范常量</strong>。</li><li><strong>Survivor 装不下</strong>：官方明确 <code>If survivor spaces are too small, copying collection overflows directly into the tenured generation.</code></li><li><strong>老年代最终被填满</strong>：触发 <code>major collection</code>，<code>in which the entire heap is collected</code>，耗时通常远大于 minor。</li></ol>' },
+      { h: '三个术语的口径', html: '<p>Oracle GC 调优指南定义：<code>minor collection</code> 只回收年轻代；<code>major collection</code> 回收整个堆。而 <code>jstat -gcutil</code> 里的 <code>FGC</code> 官方解释是 <code>Number of full GC events</code>。所以面试时最稳的答法是：<strong>先声明自己按哪种口径</strong>，再说「具体是否连带回收方法区/元空间取决于收集器和版本」，不要把三个词当同义词直接背。</p>' },
+      { h: '场景与取舍', html: '<p>官方给出的取舍很直接：<code>The bigger the young generation, the less often minor collections occur. However, for a bounded heap size, a larger young generation implies a smaller tenured generation, which will increase the frequency of major collections.</code> 所以调年轻代不是越大越好，要看对象生命周期分布。</p>' },
+      { h: '高频追问', html: '<p><strong>Q：为什么要两个 Survivor 区？</strong> A：<code>One survivor space is empty at any time, and serves as the destination of any live objects in eden; the other survivor space is the destination during the next copying collection.</code> 复制式回收保证存活对象在目标区连续存放，避免碎片。</p><p><strong>Q：Minor GC 时老年代引用年轻代对象怎么办？</strong> A：实现上用记忆集/卡表记录跨代引用，把这些区域作为额外根来源，避免每次扫全老年代。</p>' },
+      { h: '易错点', html: '<ul><li>把晋升条件简化成「年龄到了 15」——阈值由 VM 动态选择，且还有 Survivor 溢出路径。</li><li>把 Major GC 和 Full GC 当跨版本通用的同义词，不声明口径。</li><li>说 Minor GC 会清理整个堆——官方定义只收年轻代。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '阿里字节跳动 90% 被问到的 JVM 面试题', url: 'https://cloud.tencent.com/developer/article/1737980', note: '公开高频题整理，含「对象如何晋升到老年代」原题' },
+      { title: 'JVM 常见面试题解析', url: 'https://developer.cloud.tencent.com/article/1479091', note: '公开面试题，含「一次完整的 GC 流程是怎样的，对象如何晋升到老年代」' },
+      { title: 'JVM 如何判断对象可以被回收，分代收集如何工作？', url: 'https://mianshidashi.cn/interview-questions/alibaba/backend-development/alibaba-java-jvm-e50b9c71', note: '公开面经题，明确阿里后端岗位' },
+      { title: '从实际案例聊聊 Java 应用的 GC 优化', url: 'https://tech.meituan.com/2017/12/29/jvm-optimize.html', note: '美团技术团队公开文章，含晋升阈值实战解释' }
+    ],
+    refs: [
+      { title: 'HotSpot VM Garbage Collection Tuning Guide, 3 Generations - Oracle', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/vm/gctuning/generations.html', supports: '弱分代假说、minor/major collection 官方定义、Survivor 复制与晋升机制' },
+      { title: '4 Sizing the Generations - Oracle', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/vm/gctuning/sizing.html', supports: '阈值由 VM 动态选择、Survivor 过小直接溢出到老年代、年轻代大小取舍' },
+      { title: 'jstat - Oracle Java SE 8 Tools Reference', url: 'https://docs.oracle.com/javase/8/docs/technotes/tools/unix/jstat.html', supports: 'FGC = Number of full GC events；YGC/OU 等列含义' }
+    ]
+  },
+  {
+    id: 'jvm-oom-troubleshooting',
+    title: '线上 OOM 怎么排查？内存泄漏和瞬时溢出怎么区分？',
+    category: 'JVM',
+    date: '2026-12-01',
+    time: '23:18',
+    read: 9,
+    hot: true,
+    tags: ['JVM', 'OOM', '线上排查'],
+    summary: '三步：先看 OOM 详情消息定位是哪块内存；开启 -XX:+HeapDumpOnOutOfMemoryError 保留现场；用 jstat 看 GC 曲线、jmap 抓 HPROF 快照。不加区分地加内存是最慢的路径。',
+    sections: [
+      { h: '30 秒速答', html: '<p>背这条链路：<strong>先读异常详情消息 → 开自动 dump 保留现场 → jstat 看 GC 曲线 → jmap 抓堆 → 用 MAT/jhat 看支配树和引用链</strong>。区分泄漏和瞬时溢出看老年代占用：<code>jstat -gcutil</code> 的 <code>O</code> 在 <code>FGC</code> 后仍持续上涨，偏向泄漏；一次性冲高、回收后回落，偏向瞬时大对象。</p>' },
+      { h: '第一步：按详情消息分区', html: '<ul><li><code>Java heap space</code>：对象无法在 Java 堆分配。官方特意强调 <code>This error does not necessarily imply a memory leak</code>，可能只是堆配置太小。</li><li><code>GC Overhead limit exceeded</code>：官方定义为 GC 占用超过约 98% 时间、每次回收不足 2% 堆、且持续最近 5 次连续 GC。典型原因是存活数据几乎占满堆。</li><li><code>Metaspace</code>：类元数据（native memory）耗尽，受 <code>MaxMetaSpaceSize</code> 限制。</li><li><code>Compressed class space</code>：压缩类指针空间耗尽，受 <code>CompressedClassSpaceSize</code> 限制。</li><li><code>Requested array size exceeds VM limit</code>：申请的数组超过 VM 实现上限，与堆大小无关。</li><li><code>Out of swap space?</code>：native heap 分配失败，伴随 fatal error log。</li></ul>' },
+      { h: '第二步：保留现场并取快照', html: '<p><code>-XX:+HeapDumpOnOutOfMemoryError</code>：官方说 <code>There is no overhead in running with this option, so it can be useful for production systems</code>，OOM 时自动生成 HPROF 堆转储；<code>-XX:HeapDumpPath=</code> 指定目录。</p><p>手工抓：<code>jmap -dump:format=b,file=heap.hprof &lt;pid&gt;</code>；<code>live</code> 子选项表示只导出存活对象。注意 jmap 官方文档标注该工具 <code>experimental and unsupported</code>，大堆抓取开销大，生产优先用自动 dump。</p><p>看趋势：<code>jstat -gcutil</code> 官方列含义里 <code>O</code> 是老年代占用率，<code>YGC</code>/<code>FGC</code> 是年轻代/Full GC 次数，<code>FGCT</code> 是 Full GC 总耗时。</p>' },
+      { h: '场景与取舍', html: '<p><strong>内存泄漏</strong>：每次 GC 后老年代占用仍逐步抬升，最终 OOM；常见原因是对象被长期持有（静态集合、未清理的线程本地变量等）。<strong>瞬时溢出</strong>：一次性申请超大数组/大对象，old 区冲高，回收后明显回落。前者改代码引用链，后者改批量大小或拆分处理——两者都靠加堆只会把问题推后。</p>' },
+      { h: '高频追问', html: '<p><strong>Q：GC overhead limit exceeded 能关掉吗？</strong> A：<code>-XX:-UseGCOverheadLimit</code> 可以关，官方也写了这个开关；但它只是让 JVM 不再抛这个保护性 OOM，存活数据几乎占满堆的根因没变。</p><p><strong>Q：拿到 hprof 之后看什么？</strong> A：先找占内存最大的对象及其引用链，确认是谁把它拴住不让回收；<code>jhat</code> 可以对 HPROF 做基础分析，生产更常用 MAT。</p>' },
+      { h: '易错点', html: '<ul><li>把 <code>StackOverflowError</code> 当成 OOM 的一种——它不是 <code>OutOfMemoryError</code>。</li><li>看到 <code>Java heap space</code> 就断定是内存泄漏，忽略「可能只是堆太小」这一官方说明。</li><li>没开自动 dump，重启服务后再想查——现场已经没了。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java 线上问题排查面试高频题（CPU100%、OOM、接口慢）', url: 'https://blog.csdn.net/weixin_43016432/article/details/160815223', note: '公开题集，明确「OOM 是 Java 面试必问问题」' },
+      { title: 'JVM 出现 OOM 的八种原因及解决办法', url: 'https://blog.51cto.com/u_16213586/14628538', note: '公开面试问答整理，含面试官追问示例' },
+      { title: '字节二面：服务半夜炸了，我说加内存，面试官当场黑脸', url: 'https://www.cioage.com/article/849371.html', note: '公开面经，明确字节二面场景' }
+    ],
+    refs: [
+      { title: 'Understand the OutOfMemoryError Exception - Oracle Java SE 8 Troubleshooting Guide', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/troubleshoot/memleaks002.html', supports: '各类 OOM 详情消息的官方解释，含 98%/2%/5 次 GC 的 GC overhead 定义' },
+      { title: 'The -XX:HeapDumpOnOutOfMemoryError Option - Oracle Troubleshooting Guide', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/troubleshoot/clopts001.html', supports: '自动堆转储无运行开销、适合生产；HeapDumpPath 用法' },
+      { title: 'jmap - Oracle Java SE 8 Tools Reference', url: 'https://docs.oracle.com/javase/8/docs/technotes/tools/unix/jmap.html', supports: 'dump 的 format=b/file/live 参数；工具为 experimental and unsupported' },
+      { title: 'jstat - Oracle Java SE 8 Tools Reference', url: 'https://docs.oracle.com/javase/8/docs/technotes/tools/unix/jstat.html', supports: '-gcutil 的 O/YGC/FGC/FGCT 列含义' }
+    ]
   }
 ];
