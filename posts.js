@@ -533,5 +533,450 @@ window.INTERVIEW_POSTS = [
       { title: 'HashMap (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/HashMap.html', supports: 'HashMap 依据 key 的 hashCode 定位桶，用 equals 找到正确节点' },
       { title: 'HashSet (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/HashSet.html', supports: 'HashSet 基于 HashMap，不含重复元素，元素唯一性依赖底层 key 语义' }
     ]
+  },
+  {
+    id: 'io-stream-classification',
+    title: 'Java 中流按方向、处理单位、实现功能分别怎么分类？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:38',
+    read: 5,
+    hot: true,
+    tags: ['IO流', 'InputStream', 'Reader'],
+    summary: '按方向分输入/输出流，按处理单位分字节流/字符流，按功能分节点流/处理流。四大抽象基类是 InputStream、OutputStream、Reader、Writer。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三层分类一起答：</p><ol><li><strong>按方向</strong>：输入流（读进程序）与输出流（写出程序）。</li><li><strong>按处理单位</strong>：字节流（<code>InputStream</code>/<code>OutputStream</code>，以 byte 为单位）与字符流（<code>Reader</code>/<code>Writer</code>，以 char 为单位）。</li><li><strong>按实现功能</strong>：节点流（直接连数据源，如 <code>FileInputStream</code>）与处理流（包装已有流做增强，如 <code>BufferedReader</code>）。</li></ol><p>四个抽象基类就是 <code>InputStream</code>、<code>OutputStream</code>、<code>Reader</code>、<code>Writer</code>。</p>' },
+      { h: '为什么这么分', html: '<p>Oracle 教程把流定义为「a sequence of data」，源文件可以是磁盘文件、设备、内存数组或网络 Socket。方向回答数据往哪走；单位回答一次搬运多少、要不要做编码转换；功能回答这层流是直接碰数据源，还是在别人身上做增强。</p><p>官方 Javadoc 明确：<code>InputStream</code> 是所有字节输入流的超类；<code>Reader</code> 是「abstract class for reading character streams」。<code>InputStreamReader</code> 是从字节流到字符流的桥，读字节并按 charset 解码成字符。</p>' },
+      { h: '场景与取舍', html: '<ul><li>图片、音频、jar、网络字节 → 字节流，原样搬运不碰编码。</li><li>文本（txt、csv、XML）→ 字符流，显式指定 <code>StandardCharsets.UTF_8</code>，避免依赖平台默认编码。</li><li>频繁小读写 → 用缓冲流包一层，减少底层系统调用。</li><li>要新增功能（缓冲、转换、打印、序列化）→ 处理流套节点流，这就是装饰器模式。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>Reader 和 InputStream 根本区别？</strong> 一个按字符并做解码，一个按原始字节不解码。</li><li><strong>处理流的构造器为什么必须传另一个流？</strong> 因为它不直接连数据源，必须包装一个已有流。官方教程的写法就是 <code>new BufferedReader(new FileReader(...))</code>。</li><li><strong>四大基类有哪些常见子类？</strong> 字节：FileInputStream / ByteArrayInputStream / ObjectInputStream；字符：FileReader / StringReader / BufferedReader。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把「字符流是两个字节」当定义——Java char 是 16 位，但一个字符占几个字节取决于编码，UTF-8 下可能是 1～4 字节。</li><li>说字节流一定比字符流快——脱离场景不成立；文本处理用字符流省掉自己解码的麻烦。</li><li>把 PrintStream、ObjectInputStream 当成节点流——它们都是处理流。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java IO面试题', url: 'https://www.bjpowernode.com/tutorial_baseinterviewquestions/202.html', note: '公开题集，含「Java 中有几种类型的流」' },
+      { title: 'java io面试题_JavaIO流常见面试题', url: 'https://cloud.tencent.com/developer/article/2089762', note: '公开题集，按方向/单位/功能三种分类法都出现' }
+    ],
+    refs: [
+      { title: 'I/O Streams (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/streams.html', supports: '流是 a sequence of data；数据源可以是文件、设备、数组、Socket' },
+      { title: 'InputStream (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/InputStream.html', supports: '字节输入流超类，实现 Closeable/AutoCloseable' },
+      { title: 'Reader (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/Reader.html', supports: 'Reader 是字符流抽象类，子类必须实现 read(char[],int,int) 和 close()' },
+      { title: 'InputStreamReader (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/InputStreamReader.html', supports: '字节流到字符流的桥，按 charset 解码' }
+    ]
+  },
+  {
+    id: 'io-byte-vs-char',
+    title: '字节流和字符流的区别？什么时候用哪个？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:37',
+    read: 5,
+    hot: true,
+    tags: ['字节流', '字符流', '编码'],
+    summary: '字节流以 byte 为单位、不碰编码；字符流以 char 为单位、底层自动做字节到字符的解码。二进制用字节流，文本用字符流并显式指定 charset。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三点就够：<strong>单位不同</strong>（byte 8 位 vs char 16 位）、<strong>是否解码不同</strong>（字节流原样搬运，字符流经 charset 解码）、<strong>基类不同</strong>（InputStream/OutputStream vs Reader/Writer）。</p><p>选法：图片/音频/压缩包/网络传输用字节流；txt/CSV/XML 这类文本用字符流，并且自己指定 <code>StandardCharsets.UTF_8</code>，别用平台默认编码。</p>' },
+      { h: '为什么这么设计', html: '<p>底层设备只认字节。字符流并不是另一套物理通道，而是「字节流 + 编码表」的包装：官方说 <code>InputStreamReader</code> 是 bridge from byte streams to character streams，reads bytes and decodes them into characters using a specified charset。</p><p>每次调用 <code>InputStreamReader.read()</code> 可能从底层读一个或多个字节，为了高效解码还会预读更多字节。所以字符流天然带一层缓冲区语义。</p>' },
+      { h: '场景与取舍', html: '<ul><li>复制文件、上传下载、序列化对象 → 字节流，避免任何编码介入。</li><li>读配置文件、日志、CSV → 字符流，显式指定编码才不会在中文/emoji 上乱码。</li><li>不确定文件类型 → 先用字节流，文本自己按 charset 解码，可控性最高。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>字符流内部是不是还是会变成字节？</strong> 是。它包在字节流外面，读字节再按 charset 解码。</li><li><strong>为什么不用默认编码？</strong> 平台默认编码随系统/区域变化，同一份文件换台机器就可能乱码。</li><li><strong>FileReader 能指定编码吗？</strong> Java 8 的 <code>FileReader</code> 构造器不能指定 charset；要指定就用 <code>new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)</code>。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「字符流一定比字节流慢」——多一层解码不等于慢，文本场景反而省掉手写解码。</li><li>说「一个字符固定两个字节」——UTF-8 下汉字通常 3 字节，emoji 4 字节。</li><li>用字节流读文本后按错误 charset 解码，这是乱码最常见的来源。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java 中输入输出流核心面试题怎么回答', url: 'https://m.php.cn/faq/3396556.html', note: '公开题集，含「字节流和字符流的区别」三要点' },
+      { title: 'Java IO 流面试核心问题全解析', url: 'https://blog.gitcode.com/001d5debb1cc706a1f393c43324a642a.html', note: '公开题集，含字节流 vs 字符流对比' }
+    ],
+    refs: [
+      { title: 'InputStreamReader (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/InputStreamReader.html', supports: 'bridge from byte streams to character streams；按 charset 解码；每次 read 可能读多个字节并预读' },
+      { title: 'Reader (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/Reader.html', supports: 'Reader 是字符流抽象类；read() 返回 0 到 65535 的字符或 -1' },
+      { title: 'I/O Streams (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/streams.html', supports: '流支持多种数据，包括 simple bytes 和 localized characters' }
+    ]
+  },
+  {
+    id: 'io-node-vs-processing',
+    title: '节点流和处理流有什么区别？为什么处理流构造器必须传另一个流？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:36',
+    read: 5,
+    hot: true,
+    tags: ['节点流', '处理流', '装饰器模式'],
+    summary: '节点流直接连接数据源，处理流包装已有流来增强功能。构造器必须传入被包装的流，因为它本身不持有数据源。这是装饰器模式的落地。',
+    sections: [
+      { h: '30 秒速答', html: '<p>节点流（低级流）直接从文件、内存、Socket 读写，例如 <code>FileInputStream</code>；处理流（高级流）不直接连数据源，而是包住一个已有流来加功能，例如 <code>BufferedInputStream</code>、<code>InputStreamReader</code>、<code>ObjectInputStream</code>。</p><p>处理流构造器必须传另一个流，正是因为它自己的职责只是「增强」，数据从哪来往哪去由被包装的流决定。</p>' },
+      { h: '为什么这么设计', html: '<p>这就是装饰器模式：每个处理流只负责一种能力——缓冲、编码转换、基本类型读写、对象序列化——需要哪个能力就套哪一层，而不是为每种组合写一个类。</p><p>官方教程的标准写法就是包装：<code>new BufferedReader(new FileReader(path))</code>；<code>InputStreamReader</code> 的构造器也要求传入 <code>InputStream</code>。</p>' },
+      { h: '场景与取舍', html: '<ul><li>只要最简单的读写 → 一个节点流就够。</li><li>频繁小读写 → 外面套 <code>BufferedInputStream</code>/<code>BufferedReader</code>。</li><li>读文本并按 UTF-8 解码 → 套 <code>InputStreamReader</code>。</li><li>读写对象 → 套 <code>ObjectInputStream</code>/<code>ObjectOutputStream</code>。</li></ul><p>层数不是越多越好：每层多一次方法调用，够用即可。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>处理流能单独 new 出来用吗？</strong> 不能，它没有自己的数据源，构造器要求传入一个流对象。</li><li><strong>多个流包装后怎么关闭？</strong> 关最外层即可，close 会传递到被包装的流；更推荐 try-with-resources，按创建相反顺序自动关闭。</li><li><strong>BufferedReader 属于什么流？</strong> 处理流中的缓冲字符流，经典方法是 <code>readLine()</code>。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把「处理流」和「转换流」混为一谈——转换流只是处理流的一种。</li><li>手工关闭内层流却漏掉外层，可能丢失缓冲区里未写出的数据。</li><li>说装饰器模式在这里是「继承增强」——实际是组合包装，不是继承。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'java io面试题_JavaIO流常见面试题', url: 'https://cloud.tencent.com/developer/article/2089762', note: '公开题集，含节点流/处理流分类与构造器特征' },
+      { title: 'Java IO 流面试核心问题全解析', url: 'https://blog.gitcode.com/001d5debb1cc706a1f393c43324a642a.html', note: '公开题集，明确把装饰器模式与节点流/处理流对应' }
+    ],
+    refs: [
+      { title: 'Buffered Streams (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/buffers.html', supports: '用包装惯用法把 unbuffered 流转成 buffered 流：new BufferedReader(new FileReader(...))' },
+      { title: 'InputStreamReader (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/InputStreamReader.html', supports: '构造器必须传入 InputStream；官方示例把它包进 BufferedReader' },
+      { title: 'I/O Streams (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/streams.html', supports: '有些流只是传递数据，另一些会以有用的方式操作和转换数据' }
+    ]
+  },
+  {
+    id: 'io-buffer-flush',
+    title: '什么是缓冲区？为什么需要 flush()？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:35',
+    read: 4,
+    hot: false,
+    tags: ['缓冲区', 'flush', 'BufferedStream'],
+    summary: '缓冲区是一段内存，把多次小读写合并成少量底层调用以减少磁盘/网络开销。flush() 是把缓冲区里还没写出去的数据强制推给底层。',
+    sections: [
+      { h: '30 秒速答', html: '<p>缓冲区就是一块内存：输入流读满一块再交给程序，输出流攒满一块再写到目标。它解决的是「每次 read/write 都触发系统调用太贵」的问题。</p><p><code>flush()</code> 是不等缓冲区满，主动把已写入但还留在缓冲区的数据推到底层。官方提醒：flush 只保证把字节交给操作系统，不保证真的落到物理磁盘。</p>' },
+      { h: '为什么有效', html: '<p>Oracle 教程说，未缓冲 I/O 的每个读写请求都直接交给底层操作系统，常常触发磁盘访问或网络活动，非常昂贵；缓冲输入流从内存 buffer 读，只有 buffer 空了才调原生输入 API；缓冲输出流写进 buffer，满了才调原生输出 API。</p>' },
+      { h: '场景与取舍', html: '<ul><li>大文件/高频小读写 → 一定要套缓冲流，收益明显。</li><li>日志、网络协议需要对方立刻看到 → 在关键点调用 <code>flush()</code>，或用 autoflush 的 <code>PrintWriter</code>。</li><li>缓冲区不是越大越好：太大占内存，太小起不到合并效果，8KB 左右是常见起点。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>flush 后数据一定落盘了吗？</strong> 不一定。官方 Javadoc 说只保证传给操作系统，不保证写到物理设备。</li><li><strong>不 flush 会丢数据吗？</strong> 正常 close 会先 flush；异常退出或缓冲区未关闭才可能丢。</li><li><strong>字符流为什么常提 flush？</strong> 因为字符流内部经过缓冲区，写完后不 flush 可能还在内存里。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 flush 当成 fsync——两者保证级别不同。</li><li>只对输入流谈 flush——flush 是输出侧的语义。</li><li>认为所有输出流的 flush 都有实际动作——<code>OutputStream.flush()</code> 默认实现是空的，只有缓冲实现才真正做事。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'java io面试题_JavaIO流常见面试题', url: 'https://cloud.tencent.com/developer/article/2089762', note: '公开题集，含「什么是缓冲区、有什么作用」' },
+      { title: 'Java IO流面试总结', url: 'https://cloud.tencent.com/developer/article/2094893', note: '公开题集，含字符流经缓冲区与 flush 的说明' }
+    ],
+    refs: [
+      { title: 'Buffered Streams (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/buffers.html', supports: '未缓冲 I/O 每个请求直接交给 OS；缓冲流只在 buffer 空/满时调原生 API；flush 的时机与 autoflush' },
+      { title: 'OutputStream (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/OutputStream.html', supports: 'flush 只保证字节传给操作系统，不保证写到物理设备；默认实现 do nothing' }
+    ]
+  },
+  {
+    id: 'io-read-write-semantics',
+    title: 'InputStream 的 read() / read(byte[]) 返回什么？write(byte[], off, len) 三个参数什么含义？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:34',
+    read: 5,
+    hot: false,
+    tags: ['InputStream', 'OutputStream', 'API 语义'],
+    summary: 'read() 返回 0～255 的字节或 -1 表示流结束；read(byte[]) 返回实际读入的字节数或 -1。write(b, off, len) 从 b[off] 开始写 len 个字节。',
+    sections: [
+      { h: '30 秒速答', html: '<p><code>read()</code> 读一个字节，返回 <code>int</code> 范围的 0～255；返回 <code>-1</code> 表示读到流末尾，不是异常。<code>read(byte[] b)</code> 最多读 <code>b.length</code> 个，返回实际读到的个数，末尾同样返回 <code>-1</code>。</p><p><code>write(byte[] b, int off, int len)</code> 中：<code>b</code> 是数据源数组，<code>off</code> 是从数组哪个下标开始，<code>len</code> 是最多写几个；第一个写出的是 <code>b[off]</code>，最后一个是 <code>b[off+len-1]</code>。</p>' },
+      { h: '为什么这样定义', html: '<p>用 <code>int</code> 而不是 <code>byte</code> 接收单字节，是为了把 <code>-1</code> 留作流结束标记：byte 只有 -128～127，无法同时表达 0～255 的全部字节值和结束符。</p><p>官方明确：<code>read(byte[], off, len)</code> 会尽量读满 len，但可能读得更少；<code>len == 0</code> 返回 0，流末尾返回 -1。写侧同理，<code>write(int b)</code> 只写低 8 位，高 24 位忽略。</p>' },
+      { h: '场景与取舍', html: '<ul><li>逐字节处理（如自定义协议解析）→ <code>read()</code>，但性能差。</li><li>批量拷贝 → <code>read(buffer)</code> 配 <code>write(buffer, 0, n)</code>，注意必须用返回的 n，不能固定写整个数组。</li><li>网络流 → 一次 read 读不满是常态，要循环读到业务需要的长度。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>read 返回 0 是什么意思？</strong> 对 <code>read(byte[])</code> 而言，只有传入数组长度为 0 时才返回 0；不代表流结束。</li><li><strong>available() 能用来判断流是否结束吗？</strong> 不能。官方说它只是「estimate」，用它分配完整缓冲区是错误做法。</li><li><strong>write(int) 传入 300 会写什么？</strong> 只写低 8 位，即 300 &amp; 0xFF = 44。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 <code>-1</code> 当成异常或当成字节值 255。</li><li>写文件时忽略 read 的返回值，直接 <code>write(buf)</code>，导致尾部出现脏数据。</li><li>认为一次 <code>read(byte[])</code> 一定能读满数组——官方明确允许少读。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'java IO流面试总结', url: 'https://cloud.tencent.com/developer/article/2094893', note: '公开题集，含 read()/read(byte[]) 与 write 参数含义的原题' }
+    ],
+    refs: [
+      { title: 'InputStream (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/InputStream.html', supports: 'read 返回 0..255 或 -1；read(byte[]) 返回实际字节数；available 只是 estimate' },
+      { title: 'OutputStream (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/OutputStream.html', supports: 'write(int) 只写低 8 位；write(b,off,len) 的 b[off] 与 b[off+len-1] 语义' }
+    ]
+  },
+  {
+    id: 'io-byte-to-char',
+    title: '字节流怎么转字符流？InputStreamReader / OutputStreamWriter 怎么用？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:33',
+    read: 4,
+    hot: false,
+    tags: ['InputStreamReader', 'OutputStreamWriter', '编码'],
+    summary: '转换流就是适配器：InputStreamReader 把 InputStream 按指定 charset 解码成 Reader，OutputStreamWriter 把 Writer 按 charset 编码成 OutputStream。',
+    sections: [
+      { h: '30 秒速答', html: '<p>两个类：</p><ul><li>字节输入转字符输入：<code>new InputStreamReader(inputStream, StandardCharsets.UTF_8)</code></li><li>字符输出转字节输出：<code>new OutputStreamWriter(outputStream, StandardCharsets.UTF_8)</code></li></ul><p>它们本质是适配器——把字节流接口转换成字符流接口，并完成编码/解码。</p>' },
+      { h: '为什么需要它', html: '<p>官方说 <code>InputStreamReader</code> 是 bridge from byte streams to character streams，reads bytes and decodes them into characters using a specified charset。不指定 charset 时用平台默认编码，这是可移植性隐患。</p><p>反过来，<code>OutputStreamWriter</code> 把字符编码成字节写给底层输出流。字符流所有文本最终都要经过这一步回到字节。</p>' },
+      { h: '场景与取舍', html: '<ul><li>网络请求体是字节流、要按 UTF-8 解成字符串 → InputStreamReader。</li><li>要写文本文件且明确 UTF-8 → OutputStreamWriter，外面再包 BufferedWriter。</li><li>Java 8 的 FileReader/FileWriter 不能指定编码，需要指定编码时必须用转换流自己搭。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>转换流和处理流是什么关系？</strong> 转换流是处理流的一种，负责接口适配与编码转换。</li><li><strong>为什么外层还要包 BufferedReader？</strong> 官方建议 for top efficiency, consider wrapping an InputStreamReader within a BufferedReader，减少 read 次数并能用 <code>readLine()</code>。</li><li><strong>乱码通常出在哪一步？</strong> 编码和解码用了不同 charset，或解码时用了平台默认编码。</li></ul>' },
+      { h: '易错点', html: '<ul><li>以为转换流会改变底层数据源——它只是包装。</li><li>只指定输出编码、不指定输入编码，往返依然乱码。</li><li>用 <code>new String(bytes)</code> 依赖默认编码读文本。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java IO面试题', url: 'https://www.bjpowernode.com/tutorial_baseinterviewquestions/202.html', note: '公开题集，含「字节流如何转为字符流」原题' },
+      { title: 'java IO流面试总结', url: 'https://cloud.tencent.com/developer/article/2094893', note: '公开题集，含 OutputStreamWriter 转换步骤' }
+    ],
+    refs: [
+      { title: 'InputStreamReader (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/InputStreamReader.html', supports: '字节到字符的桥；可指定 charset；建议包进 BufferedReader 提升效率' },
+      { title: 'Buffered Streams (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/buffers.html', supports: 'BufferedReader 包 FileReader 的标准包装写法' }
+    ]
+  },
+  {
+    id: 'io-close-order',
+    title: '多个流包装时怎么关闭？try-with-resources 有什么用？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:32',
+    read: 5,
+    hot: true,
+    tags: ['close', 'try-with-resources', 'AutoCloseable'],
+    summary: '关最外层流会逐层关闭被包装的流；更推荐 try-with-resources，它在语句结束时自动关闭资源，且按创建的相反顺序关闭。',
+    sections: [
+      { h: '30 秒速答', html: '<p>手工关闭时，<strong>关最外层即可</strong>，close 会向内传递；但更推荐 try-with-resources：</p><pre><code>try (FileInputStream in = new FileInputStream(p);\n     BufferedInputStream bin = new BufferedInputStream(in)) {\n  // 使用 bin\n}</code></pre><p>它在块结束时自动关闭资源，且官方明确：<code>close</code> 方法按资源创建的<strong>相反顺序</strong>调用。只要资源实现 <code>AutoCloseable</code>（包括所有 <code>Closeable</code>）就能用。</p>' },
+      { h: '为什么比 finally 好', html: '<p>Oracle 教程举了一个反面例子：在 finally 里先 <code>br.close()</code> 再 <code>fr.close()</code>，如果 readLine 抛异常且 br.close 也抛异常，FileReader 就泄漏了。</p><p>try-with-resources 还会做异常抑制：try 块的异常作为主异常抛出，close 抛出的异常被 suppressed，可通过 <code>getSuppressed()</code> 取回，真正的故障原因不会被关闭异常盖掉。</p>' },
+      { h: '场景与取舍', html: '<ul><li>Java 7 及以上 → 一律用 try-with-resources，不用手写 finally。</li><li>必须手工关闭时 → 关最外层，且把 close 放进 finally。</li><li>自定义资源类 → 实现 <code>AutoCloseable</code> 就能纳入这套机制。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>内层流要单独关吗？</strong> 不需要，外层 close 会传递；重复关通常也无副作用（关已关闭的流一般没有效果）。</li><li><strong>try-with-resources 可以有 catch/finally 吗？</strong> 可以，且 catch/finally 在资源关闭之后才执行。</li><li><strong>Closeable 和 AutoCloseable 区别？</strong> Closeable 的 close 抛 IOException，AutoCloseable 抛 Exception，前者继承后者。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只关内层、漏关外层，缓冲区数据可能没写出。</li><li>在 try 块里 return 后以为资源不会关——恰恰相反，资源一定先关。</li><li>把异常抑制当成异常丢失——它是被存进 suppressed 列表，可以查。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'java IO流面试总结', url: 'https://cloud.tencent.com/developer/article/2094893', note: '公开题集，含「多个流互相调用传入是怎么关闭的」原题' }
+    ],
+    refs: [
+      { title: 'The try-with-resources Statement (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/exceptions/tryResourceClose.html', supports: '资源在语句结束时自动关闭；按创建相反顺序调用 close；异常抑制与 getSuppressed' },
+      { title: 'InputStream (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/InputStream.html', supports: 'close 实现 Closeable/AutoCloseable；关闭已关闭的流没有效果' },
+      { title: 'OutputStream (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/OutputStream.html', supports: 'close 释放资源，已关闭的流不能继续输出' }
+    ]
+  },
+  {
+    id: 'io-print-data-streams',
+    title: 'PrintStream、BufferedWriter、PrintWriter 有什么区别？DataInputStream / DataOutputStream 用来做什么？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:31',
+    read: 5,
+    hot: false,
+    tags: ['PrintStream', 'PrintWriter', 'DataInputStream'],
+    summary: 'PrintStream/PrintWriter 负责格式化打印，PrintWriter 是字符流且支持指定编码；BufferedWriter 只做缓冲；Data 流按固定格式读写基本类型和字符串。',
+    sections: [
+      { h: '30 秒速答', html: '<ul><li><code>PrintStream</code>：字节打印流，代表是 <code>System.out</code>，能打印各种类型，自动转换。</li><li><code>BufferedWriter</code>：字符缓冲流，只负责批量写出文本，不负责格式化。</li><li><code>PrintWriter</code>：字符打印流，支持 <code>println/printf</code>，可指定 charset，通常比 PrintStream 更适合文本输出。</li><li><code>DataInputStream</code>/<code>DataOutputStream</code>：按机器无关格式读写基本数据类型和 String，常用于固定格式二进制协议。</li></ul>' },
+      { h: '为什么分开设计', html: '<p>职责不同：缓冲解决性能，格式化解决表达方便，Data 流解决「类型 + 字节」的可移植表示。组合使用时经常是 <code>new PrintWriter(new BufferedWriter(new OutputStreamWriter(out, UTF_8)))</code>。</p><p>官方教程提到，某些缓冲输出类支持 autoflush；例如 autoflush 的 <code>PrintWriter</code> 在每次调用 <code>println</code> 或 <code>format</code> 时刷新缓冲区。</p>' },
+      { h: '场景与取舍', html: '<ul><li>控制台输出、简单调试 → <code>System.out</code>（PrintStream）。</li><li>写文本文件、要控制编码 → <code>PrintWriter</code> + charset。</li><li>只是减少写次数 → <code>BufferedWriter</code>。</li><li>自定义二进制协议、写 int/long/double → Data 流，别手写字节拼接。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>PrintStream 和 PrintWriter 最大区别？</strong> 前者是字节流，后者是字符流；后者能指定编码，前者输出字符串依赖默认编码。</li><li><strong>DataOutputStream 和 ObjectOutputStream 区别？</strong> 前者写基本类型，后者写对象（依赖序列化）。</li><li><strong>System.setOut 是什么技术？</strong> 输出重定向，把标准输出指向另一个 PrintStream。</li></ul>' },
+      { h: '易错点', html: '<ul><li>用 Data 流写的数据用普通文本方式读，格式对不上。</li><li>以为 BufferedWriter 自带格式化方法——它没有，格式化是 PrintWriter 的能力。</li><li>用 PrintStream 写中文跨平台出现乱码，却不去检查默认编码。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'java io面试题_JavaIO流常见面试题', url: 'https://cloud.tencent.com/developer/article/2089762', note: '公开题集，含 PrintStream/BufferedWriter/PrintWriter 比较' },
+      { title: 'java IO流面试总结', url: 'https://cloud.tencent.com/developer/article/2094893', note: '公开题集，含 DataInputStream/DataOutputStream 与输出重定向题目' }
+    ],
+    refs: [
+      { title: 'Buffered Streams (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/buffers.html', supports: 'autoflush PrintWriter 在 println/format 时刷新；flush 对所有输出流有效但只对缓冲流有作用' },
+      { title: 'OutputStream (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/OutputStream.html', supports: 'OutputStream 实现 Flushable；flush 把缓冲字节推出' }
+    ]
+  },
+  {
+    id: 'io-serialization-basics',
+    title: '什么是 Java 序列化？如何实现？Serializable 为什么是标记接口？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:30',
+    read: 6,
+    hot: true,
+    tags: ['序列化', 'Serializable', 'ObjectOutputStream'],
+    summary: '序列化是把对象状态转成可存储/传输的字节流，反序列化是反过来。类实现 Serializable 即可被序列化；该接口没有方法，只起标记作用。',
+    sections: [
+      { h: '30 秒速答', html: '<p>序列化：对象 → 字节流，用 <code>ObjectOutputStream.writeObject(obj)</code>；反序列化：字节流 → 对象，用 <code>ObjectInputStream.readObject()</code>。</p><p>一个类想被序列化，实现 <code>Serializable</code> 就行。这个接口没有方法和字段，官方说它 serves only to identify the semantics of being serializable，也就是一个标记。</p>' },
+      { h: '为什么这样设计', html: '<p>官方 Javadoc 明确：serializability of a class is enabled by implementing Serializable；不实现的类，其状态不会被序列化或反序列化；可序列化类的所有子类型也可序列化。</p><p>序列化遍历对象图时遇到不支持 Serializable 的对象，会抛 <code>NotSerializableException</code> 并指出类名。因此对象图里的每个成员都要可序列化。</p>' },
+      { h: '场景与取舍', html: '<ul><li>把对象存文件、放进缓存、跨网络传输 → 序列化。</li><li>只传少量固定字段且要求跨语言 → 用 JSON/Protobuf，别用 Java 原生序列化。</li><li>需要完全控制格式 → 实现 <code>Externalizable</code> 或写 <code>writeObject/readObject</code>。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>不实现 Serializable 会怎样？</strong> writeObject 抛 NotSerializableException。</li><li><strong>static 字段会被序列化吗？</strong> 不会，序列化只保存对象实例状态。</li><li><strong>父类没实现 Serializable 怎么办？</strong> 子类可序列化，但父类字段要由子类负责保存和恢复，且父类必须有可访问无参构造器。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 Serializable 当成有方法的接口去实现——它没有方法。</li><li>以为序列化会保存类方法和静态变量——它只保存对象状态。</li><li>在对象图里放了不可序列化的成员却没发现，直到运行时抛异常。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'java io面试题_JavaIO流常见面试题', url: 'https://cloud.tencent.com/developer/article/2089762', note: '公开题集，含「什么是 Java 序列化，如何实现」原题' },
+      { title: 'Java IO面试题', url: 'https://www.bjpowernode.com/tutorial_baseinterviewquestions/202.html', note: '公开题集，含「如何将一个 java 对象序列化到文件里」' }
+    ],
+    refs: [
+      { title: 'Serializable (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/Serializable.html', supports: '实现接口才启用序列化；接口无方法无字段仅作标记；遇到不支持 Serializable 的对象抛 NotSerializableException' },
+      { title: 'Java Object Serialization Specification: Class Descriptors', url: 'https://docs.oracle.com/javase/8/docs/platform/serialization/spec/class.html', supports: '序列化形式记录类名、serialVersionUID 与 serializable fields' }
+    ]
+  },
+  {
+    id: 'io-transient-suid',
+    title: 'transient 关键字的作用？serialVersionUID 有什么用？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:29',
+    read: 5,
+    hot: true,
+    tags: ['transient', 'serialVersionUID', '序列化'],
+    summary: 'transient 让字段不参与序列化；serialVersionUID 是序列化版本号，反序列化时版本不一致会抛 InvalidClassException，官方强烈建议显式声明。',
+    sections: [
+      { h: '30 秒速答', html: '<p><code>transient</code> 标记的实例字段会被排除在序列化之外，反序列化后拿不到原值（通常是类型默认值）。常见用途：密码、令牌、缓存、句柄等不该落盘或无法序列化的字段。</p><p><code>serialVersionUID</code> 是类的序列化版本号。反序列化时若收发双方的版本号不同，抛 <code>InvalidClassException</code>。官方强烈建议所有可序列化类显式声明 <code>private static final long serialVersionUID</code>。</p>' },
+      { h: '为什么必须显式声明', html: '<p>官方 Javadoc 说，若不显式声明，序列化运行时会根据类的各种细节计算一个默认值，而这个计算 highly sensitive to class details that may vary depending on compiler implementations，换编译器就可能变，从而在不经意间导致反序列化失败。</p><p>显式声明后，只要版本号一致，字段的小变化可控；版本号不一致就是明确的兼容性信号。</p>' },
+      { h: '场景与取舍', html: '<ul><li>敏感字段 → transient，或不使用 Java 原生序列化。</li><li>派生字段（可由其他字段算出来）→ transient，反序列化后重算。</li><li>类结构会演进 → 显式 serialVersionUID，并配合自定义 readObject 处理兼容。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>transient 能修饰类或方法吗？</strong> 不能，它只修饰字段。</li><li><strong>反序列化后 transient 字段是什么值？</strong> 对象被构造出来但字段未被流恢复，所以是类型默认值，如 0、false、null。</li><li><strong>serialVersionUID 改成 1L 就安全吗？</strong> 不是安全，是固定；版本演进时还要自己保证字段兼容。</li></ul>' },
+      { h: '易错点', html: '<ul><li>以为 transient 能防逆向——它只是不写进序列化流，不是加密。</li><li>不写 serialVersionUID，在不同 JDK/编译器间出现莫名 InvalidClassException。</li><li>把 static 字段也当 transient 讨论——static 本来就不参与序列化。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'java IO流面试总结', url: 'https://cloud.tencent.com/developer/article/2094893', note: '公开题集，含 transient 与 serialVersionUID 两道原题' }
+    ],
+    refs: [
+      { title: 'Serializable (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/io/Serializable.html', supports: 'serialVersionUID 用于校验收发双方类是否兼容；不一致抛 InvalidClassException；强烈建议显式声明' },
+      { title: 'Java Object Serialization Specification: Class Descriptors', url: 'https://docs.oracle.com/javase/8/docs/platform/serialization/spec/class.html', supports: 'serialVersionUID 计算基于类名、接口、方法和字段；显式声明固定版本' }
+    ]
+  },
+  {
+    id: 'io-bio-nio-aio',
+    title: 'BIO、NIO、AIO 有什么区别？同步/异步、阻塞/非阻塞怎么区分？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:28',
+    read: 7,
+    hot: true,
+    tags: ['BIO', 'NIO', 'AIO', 'IO 模型'],
+    summary: 'BIO 是同步阻塞、一连接一线程；NIO 是同步非阻塞，靠 Selector 多路复用；AIO 是异步非阻塞，由系统完成后回调通知。',
+    sections: [
+      { h: '30 秒速答', html: '<p>一句话模型：<strong>BIO 一连接一线程并阻塞等待；NIO 一个线程用 Selector 盯多个连接、就绪了再自己读；AIO 发起读写就返回，内核做完后回调通知。</strong></p><p>概念上：同步/异步看「数据拷贝谁来做」——同步要程序自己读，异步由系统完成后通知；阻塞/非阻塞看「等就绪时线程是否挂起」。BIO 是同步阻塞，NIO 是同步非阻塞，AIO 是异步非阻塞。</p>' },
+      { h: '为什么 thread-per-connection 撑不住', html: '<p>BIO 里 <code>accept()</code>、<code>read()</code> 都阻塞，连接数和线程数近似 1:1。连接一多，线程上下文切换和内存开销就成了瓶颈。</p><p>NIO 用 <code>Selector</code>（官方称 multiplexor of SelectableChannel objects）让一个线程监听多个 Channel，只在就绪时处理，线程数可控。AIO 则进一步把整个 IO 操作交给系统：<code>AsynchronousSocketChannel</code> 提供 <code>connect/read/write</code> 的 Future 和 CompletionHandler 两种形式，发起后不用线程守着。</p>' },
+      { h: '场景与取舍', html: '<ul><li>连接少、逻辑简单 → BIO，代码最好写。</li><li>高并发、连接多但单个请求数据量小（IM、网关、RPC）→ NIO，业界最主流。</li><li>长耗时、确实需要异步回调的平台 → AIO；Linux 下要清楚其底层限制。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>NIO 是异步吗？</strong> 不是。NIO 是同步非阻塞＋多路复用，数据就绪后仍由应用线程自己 read。</li><li><strong>AIO 一定比 NIO 快吗？</strong> 不一定。要看平台实现和场景；AIO 的编程模型更复杂。</li><li><strong>什么是 IO 多路复用？</strong> 用一个线程/进程同时监听多个文件描述符，哪个就绪就处理哪个，底层是 select/poll/epoll。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把「非阻塞」等同于「异步」——NIO 非阻塞但仍是同步。</li><li>说 AIO 在 Linux 上底层是完全原生异步 socket IO——这点需要按平台核实，不能想当然。</li><li>只背「BIO 阻塞、NIO 非阻塞、AIO 异步」却不讲线程模型和就绪通知，分数有限。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'BIO、NIO 和 AIO 的区别?', url: 'https://devpress.csdn.net/v1/article/detail/151895549', note: '公开题集，明确「面试官问 BIO/NIO/AIO 区别」' },
+      { title: 'Java 社招面试硬核题：BIO、NIO、AIO 背后的高并发原理', url: 'https://www.51cto.com/article/861201.html', note: '公开面经文章，含「最本质的区别是什么」追问' }
+    ],
+    refs: [
+      { title: 'Selector (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/nio/channels/Selector.html', supports: 'Selector 是 SelectableChannel 的多路复用器；select() 阻塞直到至少一个通道就绪' },
+      { title: 'AsynchronousSocketChannel (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/nio/channels/AsynchronousSocketChannel.html', supports: '异步面向流的 socket 通道；connect/read/write 提供 Future 与 CompletionHandler 两种形式' },
+      { title: 'epoll(7) - Linux manual page', url: 'https://man7.org/linux/man-pages/man7/epoll.7.html', supports: 'epoll 监控多个文件描述符是否可进行 IO，可水平/边缘触发，适合大量 fd' }
+    ]
+  },
+  {
+    id: 'io-nio-three-components',
+    title: 'NIO 三大核心组件 Channel、Buffer、Selector 分别做什么？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:27',
+    read: 6,
+    hot: true,
+    tags: ['NIO', 'Channel', 'Buffer', 'Selector'],
+    summary: 'Channel 是双向通道替代单向流，Buffer 是数据容器、所有读写都经过它，Selector 是多路复用器，一个线程可监听多个 Channel 的就绪事件。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三个角色：</p><ul><li><strong>Channel</strong>：通道，类似传统 IO 的 Socket，但双向可读可写，如 <code>SocketChannel</code>、<code>FileChannel</code>。</li><li><strong>Buffer</strong>：缓冲区，数据必须在 Channel 和 Buffer 之间流动，如 <code>ByteBuffer</code>。</li><li><strong>Selector</strong>：多路复用器，一个线程注册多个 Channel，<code>select()</code> 阻塞直到有通道就绪。</li></ul><p>三者关系：Channel 注册到 Selector，数据进出 Channel 都要经过 Buffer。</p>' },
+      { h: '为什么这样设计', html: '<p>传统流是单向的、按字节逐个处理；NIO 改为面向块：官方 <code>Buffer</code> 是一个「container for data of a specific primitive type」，Channel 把成块数据在通道和 Buffer 之间搬。</p><p><code>Selector</code> 官方定义为 multiplexor of SelectableChannel objects，维护 key set、selected-key set 和 cancelled-key set。<code>select()</code> 是阻塞的，直到至少一个通道就绪、wakeup 被调用或线程被中断。</p>' },
+      { h: '场景与取舍', html: '<ul><li>文件大块传输 → <code>FileChannel</code> + <code>ByteBuffer</code>，可用 <code>transferTo</code> 走零拷贝。</li><li>高并发网络 → <code>SocketChannel</code> + <code>Selector</code>，单线程管理多连接。</li><li>简单小文件读写 → 传统 IO 够了，NIO 的状态机复杂度不划算。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>Selector 底层是什么？</strong> 由 SelectorProvider 提供，Linux 下通常是 epoll，Windows 下是 IOCP 等，由 JVM 封装。</li><li><strong>一个 Channel 能注册多个 Selector 吗？</strong> 不能，一个 Channel 只能注册到一个 Selector（由 SelectionKey 表示注册关系）。</li><li><strong>Buffer 为什么要 flip？</strong> 写模式切读模式，把 limit 设为当前 position、position 归零，否则读不到刚写进去的数据。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 Channel 当成一个可以直接 read(byte[]) 的流——必须通过 Buffer。</li><li>忘记 flip 就读，得到的都是没数据的位置。</li><li>以为 Selector 自己处理数据——它只告诉你谁就绪，真正的读写还是应用线程做。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java 中 NIO 常见面试题怎么高效回答', url: 'https://m.php.cn/faq/3412426.html', note: '公开题集，含 NIO 三大组件作用与「Selector 怎么单线程管上万连接」' },
+      { title: '详解 BIO / NIO / AIO', url: 'https://openeuler.csdn.net/6ab0d9fd05257b08571200e7.html', note: '公开文章，列出 Channel/Buffer/Selector 三大核心组件' }
+    ],
+    refs: [
+      { title: 'Buffer (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/nio/Buffer.html', supports: 'Buffer 是特定基本类型数据的容器；capacity/limit/position 定义；flip 与 clear 语义' },
+      { title: 'Selector (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/nio/channels/Selector.html', supports: 'Selector 是 SelectableChannel 多路复用器；三组 key set；select() 阻塞直到通道就绪' },
+      { title: 'I/O Streams (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/streams.html', supports: '传统流模型是 a sequence of data，与 NIO 的块式 Buffer 形成对照' }
+    ]
+  },
+  {
+    id: 'io-buffer-pointers',
+    title: 'Buffer 的 position / limit / capacity 是什么？flip()、clear()、compact() 怎么配合？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:26',
+    read: 5,
+    hot: true,
+    tags: ['Buffer', 'flip', 'compact', 'NIO'],
+    summary: 'capacity 是总容量，limit 是读写边界，position 是当前位置，恒有 0 ≤ mark ≤ position ≤ limit ≤ capacity。flip 切读模式，clear 切写模式但不擦数据，compact 保留未读数据。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三个指针：</p><ul><li><code>capacity</code>：缓冲区总容量，创建后不变。</li><li><code>limit</code>：当前可读/写的上界，第一个不该读写的元素下标。</li><li><code>position</code>：下一个要读或写的位置。</li></ul><p>恒等式：<code>0 &lt;= mark &lt;= position &lt;= limit &lt;= capacity</code>。</p><p><code>flip()</code>：limit = 当前 position，position = 0，<strong>写模式切读模式</strong>。<code>clear()</code>：position = 0，limit = capacity，<strong>读模式切写模式</strong>，但不擦数据。<code>compact()</code>：把未读数据移到缓冲区开头，position 放到它们后面，limit = capacity，适合边读边写。</p>' },
+      { h: '为什么要有这些状态', html: '<p>官方 Javadoc 说得很直白：flip makes a buffer ready for a new sequence of channel-write or relative get operations；clear makes a buffer ready for a new sequence of channel-read or relative put operations。</p><p>也就是说同一块内存要在「往里写」和「往外读」之间反复切换，靠三个指针标记当前边界，而不是靠两个数组来回拷贝。</p>' },
+      { h: '场景与取舍', html: '<ul><li>写满后一次性读 → write → <code>flip()</code> → read → <code>clear()</code>。</li><li>只读了一部分还要继续写，且未读数据要留着 → <code>compact()</code>。</li><li>想重读已写数据 → <code>rewind()</code>：limit 不变，position 归零。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>clear() 会清空数据吗？</strong> 不会。官方明确说 it does not actually erase the data，只是指针复位。</li><li><strong>flip 后 limit 变小的意义？</strong> 让读操作只覆盖刚写进去的有效区间，不会读到后面的旧数据。</li><li><strong>remaining() 是什么？</strong> limit - position，表示当前还能读/写的元素数。</li></ul>' },
+      { h: '易错点', html: '<ul><li>写完直接读，忘了 flip，结果读不到数据。</li><li>读完继续写却用 flip 而不是 clear，导致写不进去或覆盖错误。</li><li>以为 compact 会丢弃未读数据——它的目的是保留未读数据。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java面试必问：BIO、NIO、AIO三种I/O模型详解与实战', url: 'https://blog.csdn.net/weixin_31188927/article/details/167294317', note: '公开题集，含 position/limit/capacity 与 flip/clear/compact 题目' }
+    ],
+    refs: [
+      { title: 'Buffer (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/nio/Buffer.html', supports: 'capacity/limit/position 定义；0<=mark<=position<=limit<=capacity；flip/clear/rewind 语义；clear 不擦除数据' }
+    ]
+  },
+  {
+    id: 'io-multiplexing-select-poll-epoll',
+    title: 'select、poll、epoll 有什么区别？epoll 的 LT 和 ET 是什么？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:25',
+    read: 7,
+    hot: true,
+    tags: ['select', 'poll', 'epoll', '多路复用'],
+    summary: 'select 用固定大小 fd_set 且需全量遍历；poll 改用 pollfd 数组突破 1024 限制但仍遍历；epoll 在内核维护 interest list 与 ready list，事件驱动、只返回就绪 fd，支持 LT/ET。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三者都是「一个线程盯多个 fd」的多路复用机制：</p><ul><li><code>select</code>：fd_set 位图，受 FD_SETSIZE=1024 限制；每次把集合拷进内核、内核遍历、再拷回用户态还要遍历。</li><li><code>poll</code>：用 pollfd 数组，突破 1024 限制，但仍要全量遍历、反复拷贝。</li><li><code>epoll</code>：内核维护 interest list 和 ready list，通过回调把就绪 fd 放进 ready list，调用 epoll_wait 只返回就绪的，规模上去后优势明显。</li></ul><p><strong>LT（水平触发，默认）</strong>：有数据就一直通知；<strong>ET（边缘触发）</strong>：只在状态变化时通知一次，所以必须配非阻塞 fd，并一直读写到 EAGAIN。</p>' },
+      { h: '为什么 epoll 更适合高并发', html: '<p>man7 明确说 select 只能监控小于 FD_SETSIZE（1024）的 fd，并建议现代应用改用 poll 或 epoll。poll 只是把位图换成 pollfd 数组，仍要遍历。</p><p>epoll(7) 说它 scales well to large numbers of watched file descriptors，内核里用 interest list 和 ready list 两个结构，ready list 由内核在 IO 活动时动态填充，epoll_wait 相当于从 ready list 取事件。</p>' },
+      { h: '场景与取舍', html: '<ul><li>跨平台、连接少 → select/poll，代码简单、移植性好。</li><li>Linux 高并发、大量空闲连接 → epoll，避免每次全量扫描。</li><li>用 ET 模式 → 必须非阻塞 fd，且循环读写到 EAGAIN，否则会漏事件。</li><li>连接少且都很活跃 → select/poll 的简单遍历未必比 epoll 差，不要迷信「epoll 永远更快」。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>epoll 为什么没有 1024 限制？</strong> 它在内核用红黑树维护监控的 fd，上限是进程可打开的最大 fd 数。</li><li><strong>ET 模式为什么必须非阻塞？</strong> man7 明确要求 EPOLLET 配非阻塞 fd，否则一次阻塞读写会starve 掉处理其他 fd 的任务。</li><li><strong>Java Selector 对应哪个？</strong> 由 SelectorProvider 决定，Linux 通常是 epoll，Windows 通常是 IOCP。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 select 的 1024 限制说成所有实现都一样——这是 FD_SETSIZE 的默认值， man 页明确说这个限制不会改变。</li><li>说 epoll 完全零拷贝——它减少的是每次传整个 fd 集合的拷贝，不等于整个 IO 路径零拷贝。</li><li>ET 模式下读一次就结束，导致数据留在缓冲区却再也收不到通知。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '腾讯提前批二面，上难度了（Java 后端面经）', url: 'http://mp.weixin.qq.com/s?__biz=MzUxODAzNDg4NQ==&mid=2247540359&idx=1&sn=591868d737f480682728495496a78c7b', note: '公开面经，明确包含 select/poll/epoll 区别追问' },
+      { title: '网络与操作系统篇 · Java 架构师面试备考文档', url: 'https://devpress.csdn.net/v1/article/detail/163971091', note: '公开题集，含 select/poll/epoll 区别与 LT/ET' }
+    ],
+    refs: [
+      { title: 'select(2) - Linux manual page', url: 'https://man7.org/linux/man-pages/man2/select.2.html', supports: 'select 监控多个 fd 直到就绪；FD_SETSIZE 1024 限制且不会改变；建议改用 poll/epoll' },
+      { title: 'poll(2) - Linux manual page', url: 'https://man7.org/linux/man-pages/man2/poll.2.html', supports: 'poll 与 select 做类似任务，用 pollfd 数组；epoll 提供超出 poll 的能力' },
+      { title: 'epoll(7) - Linux manual page', url: 'https://man7.org/linux/man-pages/man7/epoll.7.html', supports: 'interest list/ready list；scale to large numbers of watched fds；LT 与 ET 定义；ET 必须非阻塞并读到 EAGAIN' }
+    ]
+  },
+  {
+    id: 'io-zero-copy',
+    title: '零拷贝是什么？transferTo() / sendfile 省了哪几次拷贝？Kafka 为什么快？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:24',
+    read: 6,
+    hot: true,
+    tags: ['零拷贝', 'transferTo', 'sendfile', 'Kafka'],
+    summary: '零拷贝的核心是避免内核态与用户态之间来回搬数据：Linux sendfile 让数据从文件页缓存直接进 socket，Java 对应 FileChannel.transferTo()。',
+    sections: [
+      { h: '30 秒速答', html: '<p>传统 read + write 发文件：磁盘 → 内核缓冲区 → 用户缓冲区 → socket 缓冲区 → 网卡，中间有两次 CPU 拷贝发生在内核态与用户态之间，还伴随多次上下文切换。</p><p>零拷贝用 <code>sendfile</code> 这类系统调用把数据直接在内核里从文件描述符搬到目标描述符，跳过用户空间。Java 里对应 <code>FileChannel.transferTo()</code>。官方说它可能远比「读循环再写循环」高效，许多操作系统能直接从文件系统缓存传给目标 channel 而不复制。</p>' },
+      { h: '为什么快', html: '<p>man7 的 sendfile(2) 原文：copies data between one file descriptor and another；Because this copying is done within the kernel, sendfile() is more efficient than the combination of read(2) and write(2), which would require transferring data to and from user space。</p><p>省掉的是用户态那一段往返：少一次内核→用户、少一次用户→内核，同时减少上下文切换。注意 man 页也说明 sendfile 可能少于请求字节数，调用方要准备重试。</p>' },
+      { h: '场景与取舍', html: '<ul><li>静态资源服务、大文件下载、日志归档 → 高吞吐传输，零拷贝收益明显。</li><li>需要在传输前修改数据（压缩、加密、加协议头）→ 数据必须进用户态，零拷贝用不上全程。</li><li>Kafka 等高吞吐中间件在批量传输文件段时利用这套机制，这是它快的因素之一，但不是唯一因素。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>transferTo 一定零拷贝吗？</strong> 不一定。官方说 an invocation may or may not transfer all of the requested bytes；具体取决于通道性质和状态，平台不支持时可能退化为普通拷贝。</li><li><strong>零拷贝是 0 次拷贝吗？</strong> 不是。通常指省掉用户态与内核态之间的 CPU 拷贝，DMA 搬运仍然存在。</li><li><strong>和 mmap 有什么关系？</strong> mmap 把文件映射到进程地址空间，也能减少拷贝；sendfile 是更进一步的专用系统调用。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说零拷贝等于完全不拷贝——这是最常见的概念错误。</li><li>认为一次 transferTo 就能发完整个大文件——要处理返回值并循环。</li><li>把 Kafka 快全部归因于零拷贝，忽略批处理、页缓存、顺序 IO 等因素。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java 中 NIO 常见面试题怎么高效回答', url: 'https://m.php.cn/faq/3412426.html', note: '公开题集，含「零拷贝是什么、transferTo 真没拷贝吗」陷阱题' },
+      { title: '腾讯提前批二面，上难度了（Java 后端面经）', url: 'http://mp.weixin.qq.com/s?__biz=MzUxODAzNDg4NQ==&mid=2247540359&idx=1&sn=591868d737f480682728495496a78c7b', note: '公开面经，含「零拷贝是什么意思？哪里用到了」及 Kafka 追问' }
+    ],
+    refs: [
+      { title: 'FileChannel (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/nio/channels/FileChannel.html', supports: 'transferTo 可能远比简单读写循环高效；操作系统可直接从文件系统缓存传输而不复制；不保证一次传完' },
+      { title: 'sendfile(2) - Linux manual page', url: 'https://man7.org/linux/man-pages/man2/sendfile.2.html', supports: '内核内拷贝，比 read+write 高效；可能少于请求字节数需重试' }
+    ]
+  },
+  {
+    id: 'io-netty-why-nio',
+    title: '为什么 Netty 用 NIO 而不是 AIO？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:23',
+    read: 6,
+    hot: false,
+    tags: ['Netty', 'NIO', 'AIO', 'Reactor'],
+    summary: 'Netty 基于 NIO 的事件驱动 Reactor 模型，成熟、跨平台、可控；AIO 编程模型更重，且在 Linux 上 socket 异步能力长期受限，工程收益并不稳定。',
+    sections: [
+      { h: '30 秒速答', html: '<p>别答成「AIO 比 NIO 新所以更好」。关键三点：<strong>① Netty 的核心是事件驱动 + 多路复用 + 少量线程处理大量连接，NIO/Selector 正好提供这套能力；② AIO 把异步交给系统回调，模型更复杂，且在 Linux 上 socket 侧的原生异步支持有限；③ 一个成熟网络框架的竞争力在线程模型、ByteBuf、编解码、粘包拆包、心跳等工程能力，不只在 IO API。</strong></p>' },
+      { h: '为什么这么选', html: '<p>Java NIO 用 <code>Selector</code> 做多路复用，官方定义它是 SelectableChannel 的 multiplexor，<code>select()</code> 会阻塞直到至少一个通道就绪。这正好支撑 Reactor：事件来了再处理，线程不空转。</p><p>AIO 侧，<code>AsynchronousSocketChannel</code> 提供 Future 和 CompletionHandler，发起读写后不用线程等待。但异步回调把程序拆成更多状态，调试与背压处理更难；结合 Linux 平台能力，工程上未必换来对应收益。</p>' },
+      { h: '场景与取舍', html: '<ul><li>要跨平台的通用高并发网络框架 → NIO 模型更稳。</li><li>特定平台且确实有原生异步 IO 支持、业务又是长耗时操作 → 可考虑 AIO。</li><li>需要精细控制内存和事件循环 → Netty 的 NIO 基础上还有 ByteBuf 池化、无锁串行等优化。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>Netty 是同步还是异步？</strong> 从 Java IO 模型看底层是 NIO（同步非阻塞＋多路复用）；从使用方看 API 是异步事件驱动的，两者不矛盾。</li><li><strong>Reactor 和 Proactor 区别？</strong> Reactor 是就绪通知后应用自己读；Proactor 是系统做完 IO 再回调。</li><li><strong>Netty 解决了哪些 NIO 原生痛点？</strong> 粘包拆包、ByteBuf 内存管理、Pipeline、事件循环线程模型、异常与连接管理。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把「异步框架」直接等同于「底层用 AIO」。</li><li>说 AIO 一定比 NIO 快——平台相关，且复杂度也是成本。</li><li>只讲 API 差异，不讲线程模型和工程问题，答不到面试官想听的点。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java 社招面试硬核题：BIO、NIO、AIO 背后的高并发原理', url: 'https://www.51cto.com/article/861201.html', note: '公开面经文章，含明确追问「为什么 Netty 更喜欢 NIO」' }
+    ],
+    refs: [
+      { title: 'Selector (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/nio/channels/Selector.html', supports: 'Selector 多路复用与就绪事件机制，是 NIO 事件驱动的基础' },
+      { title: 'AsynchronousSocketChannel (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/nio/channels/AsynchronousSocketChannel.html', supports: 'AIO 通道提供 Future 与 CompletionHandler，发起后由完成回调通知' },
+      { title: 'epoll(7) - Linux manual page', url: 'https://man7.org/linux/man-pages/man7/epoll.7.html', supports: 'Linux 下 epoll 是就绪通知机制，支持大量 fd，说明平台能力边界' }
+    ]
+  },
+  {
+    id: 'io-java-high-concurrency',
+    title: 'Java 怎么实现网络 IO 高并发编程？',
+    category: 'IO流',
+    date: '2026-12-01',
+    time: '22:22',
+    read: 6,
+    hot: true,
+    tags: ['高并发', 'NIO', 'Reactor', 'Netty'],
+    summary: '核心思路是 BIO 的一连接一线程换成 NIO 的多路复用：少数事件循环线程监听大量 Channel，就绪才处理；工程上用 Netty 的 Reactor 模型最省事。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三层答法：</p><ol><li><strong>模型选择</strong>：放弃 BIO 的一连接一线程，用 NIO 的 <code>Selector</code> + <code>Channel</code> + <code>Buffer</code>，一个线程管多个连接。</li><li><strong>线程模型</strong>：用 Reactor——一个或少量 EventLoop 负责 accept/read/write，耗时的编解码和业务处理丢到业务线程池，避免阻塞事件循环。</li><li><strong>工程落地</strong>：直接用 Netty，它已经解决粘包拆包、ByteBuf 池化、心跳、Pipeline、背压等问题。</li></ol>' },
+      { h: '为什么这样能扛住', html: '<p>BIO 的瓶颈在线程数随连接数线性增长；NIO 的 <code>Selector</code> 让线程只在「有事件」时工作，<code>select()</code> 阻塞期间不消耗 CPU。</p><p>但事件循环里绝不能放阻塞操作。一个连接上的慢操作会卡住整个 Selector 上的所有连接，所以要把业务流程剥离到线程池，并做背压与限流。</p>' },
+      { h: '场景与取舍', html: '<ul><li>连接数少、请求简单 → BIO 就够，别过度设计。</li><li>大量长连接、单包小（IM、网关、RPC）→ NIO + Reactor 最合适。</li><li>从零写 → 用 Netty；自己手写 NIO 状态机容易踩粘包、半包、Selector 空轮询等坑。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>什么是 C10K 问题？</strong> 单机同时维持一万连接，BIO 的线程模型撑不住，需要多路复用。</li><li><strong>粘包/半包怎么处理？</strong> 定长帧、长度字段 + 内容、分隔符；Netty 提供对应解码器。</li><li><strong>EventLoop 线程数怎么定？</strong> 通常接近 CPU 核数或略多，关键是别在事件循环里做阻塞任务。</li></ul>' },
+      { h: '易错点', html: '<ul><li>以为用了 NIO 就自动高并发——在事件循环里写数据库同步调用会直接把吞吐打回原形。</li><li>说 NIO 是非阻塞所以不会卡——Selector 上任一连接的处理逻辑阻塞，全体连接都受影响。</li><li>忽略背压，导致读写速度不匹配时内存被撑爆。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '腾讯提前批二面，上难度了（Java 后端面经）', url: 'http://mp.weixin.qq.com/s?__biz=MzUxODAzNDg4NQ==&mid=2247540359&idx=1&sn=591868d737f480682728495496a78c7b', note: '公开面经，含「Java 怎么实现网络 IO 高并发编程」原题' }
+    ],
+    refs: [
+      { title: 'Selector (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/nio/channels/Selector.html', supports: '多路复用器；select() 阻塞直到通道就绪，是单线程管理多连接的基础' },
+      { title: 'epoll(7) - Linux manual page', url: 'https://man7.org/linux/man-pages/man7/epoll.7.html', supports: 'Linux 下可监控大量 fd，支持 LT/ET，是高并发服务端的底层机制' },
+      { title: 'Buffered Streams (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/buffers.html', supports: '缓冲减少昂贵底层调用，是提升 IO 效率的通用手段' }
+    ]
   }
 ];
