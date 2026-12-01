@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>面经库 · 面试专用博客</title>
+  <meta name="description" content="一个极简的软件工程面试题库：按分类检索、按掌握度复习。">
+  <script>
+    (function () {
+      var theme = 'light';
+      try { theme = localStorage.getItem('interview-blog-theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15.5 15.5 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.3L19 7.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.4 8.4 0 1 0 20 14.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.4v2.1M12 19.5v2.1M2.4 12h2.1M19.5 12h2.1M5.2 5.2l1.5 1.5M17.3 17.3l1.5 1.5M18.8 5.2l-1.5 1.5M6.7 17.3l-1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="top-inner pad">
+      <a class="brand" href="#/" id="brand">面经库<span>· 面试专用</span></a>
+      <div class="search" id="searchBox">
+        <svg class="ic"><use href="#i-search"></use></svg>
+        <input id="search" type="search" placeholder="搜索题目、标签或关键词" autocomplete="off" aria-label="搜索面试题">
+        <button class="clear" id="clear" type="button" hidden aria-label="清空搜索">×</button>
+      </div>
+      <button class="theme-btn" id="themeToggle" type="button" aria-label="切换主题" title="切换主题"></button>
+    </div>
+  </header>
+
+  <div class="filters" id="filters">
+    <div class="filter-inner pad">
+      <div class="chips" id="chips" aria-label="分类筛选"></div>
+      <button class="mini-toggle" id="unmasteredToggle" type="button" aria-pressed="false">只看未掌握</button>
+      <span class="count" id="count">0 题</span>
+    </div>
+  </div>
+
+  <main class="pad" id="main">
+    <section id="listView">
+      <div id="groups"></div>
+      <div class="empty" id="empty" hidden>没有匹配的题目。</div>
+    </section>
+    <section id="postView" hidden></section>
+  </main>
+
+  <div class="hint" id="hint">按 <kbd>/</kbd> 聚焦搜索 · <kbd>T</kbd> 切换主题 · <kbd>Esc</kbd> 返回列表</div>
+
+  <script src="posts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
