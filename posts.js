@@ -978,5 +978,367 @@ window.INTERVIEW_POSTS = [
       { title: 'epoll(7) - Linux manual page', url: 'https://man7.org/linux/man-pages/man7/epoll.7.html', supports: 'Linux 下可监控大量 fd，支持 LT/ET，是高并发服务端的底层机制' },
       { title: 'Buffered Streams (The Java Tutorials)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/buffers.html', supports: '缓冲减少昂贵底层调用，是提升 IO 效率的通用手段' }
     ]
+  },
+  {
+    id: 'thread-states-six',
+    title: 'Java 线程有哪几种状态？生命周期怎么走？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:40',
+    read: 4,
+    hot: true,
+    tags: ['线程状态', 'Thread.State', '生命周期'],
+    summary: '官方只有 6 种状态：NEW、RUNNABLE、BLOCKED、WAITING、TIMED_WAITING、TERMINATED。注意官方没有「运行态 / 就绪态」的拆分，RUNNABLE 就包含了正在执行和等待 CPU 两种情况。',
+    sections: [
+      { h: '30 秒速答', html: '<p>Java 线程状态由 <code>Thread.State</code> 枚举定义，一共 <strong>6 种</strong>：</p><ol><li><code>NEW</code>：new 了还没 start。</li><li><code>RUNNABLE</code>：在 JVM 中执行，可能正在跑，也可能在等 CPU 时间片。</li><li><code>BLOCKED</code>：在等进入 synchronized 块/方法的监视器锁。</li><li><code>WAITING</code>：无限期等别的线程做特定动作（wait / join / park 无超时）。</li><li><code>TIMED_WAITING</code>：带超时的等待（sleep、带超时的 wait / join / park）。</li><li><code>TERMINATED</code>：run 执行完或异常退出。</li></ol><p>生命周期就是 <code>NEW → RUNNABLE →（BLOCKED / WAITING / TIMED_WAITING）→ RUNNABLE → TERMINATED</code>，终结态不可回头。</p>' },
+      { h: '为什么这样答', html: '<p>Javadoc 明确写：线程在任意时刻<strong>只能处于一种状态</strong>，且这些是 JVM 状态，<strong>不反映操作系统线程状态</strong>。这一句能帮你挡住两个坑：</p><ul><li>教科书常画「新建 / 就绪 / 运行 / 阻塞 / 死亡」五态，那是通用模型，Java 把「就绪 + 运行」合并成了一个 <code>RUNNABLE</code>。</li><li>操作系统层面的「阻塞」「睡眠」不能生搬硬套成 Java 状态，比如 D 状态 I/O 阻塞在 Java 侧看仍是 <code>RUNNABLE</code>。</li></ul>' },
+      { h: '场景与取舍', html: '<p>这题的价值在排查线上问题：<code>jstack</code> 里看到大量 <code>BLOCKED</code>，说明锁竞争激烈；看到 <code>WAITING</code> 卡在 <code>park</code>，多半是线程池空闲或锁/同步工具在等；看到 <code>RUNNABLE</code> 但 CPU 不高，可能是等 I/O 或在自旋。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>线程有几种状态？六态还是五态？</strong> 以 JDK 的 <code>Thread.State</code> 为准，答 6 种，并说明 RUNNABLE 合并了就绪与运行。</li><li><strong>调用 wait() 后是什么状态？</strong> 无超时是 <code>WAITING</code>，带超时是 <code>TIMED_WAITING</code>；被 notify 后重新抢锁失败会进 <code>BLOCKED</code>。</li><li><strong>sleep() 是什么状态？</strong> <code>TIMED_WAITING</code>。</li></ul>' },
+      { h: '易错点', html: '<ul><li>答成 5 种或 7 种——额外加「运行中 RUNNING」是网上常见错误，官方枚举里没有。</li><li>把 <code>BLOCKED</code> 说成「等任何资源」——官方定义只针对<strong>监视器锁</strong>，等 I/O 不是 BLOCKED。</li><li>把 JVM 状态和 OS 状态混为一谈。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java并发常见面试题总结（上） - JavaGuide', url: 'https://javaguide.cn/java/concurrent/java-concurrent-questions-01', note: '公开题集，含「线程的几种状态」原题与 sleep/wait 对比' },
+      { title: 'Java 多线程高频八股文：从线程创建到线程池 - CSDN openEuler', url: 'https://openeuler.csdn.net/69f771360a2f6a37c5a7b0ac.html', note: '公开题集，列出线程状态这一基础题' }
+    ],
+    refs: [
+      { title: 'Thread.State (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/Thread.State.html', supports: '六种状态的官方定义；一个时刻只能处于一种状态；是 JVM 状态，不反映 OS 线程状态' }
+    ]
+  },
+  {
+    id: 'thread-start-vs-run',
+    title: 'start() 和 run() 有什么区别？直接调用 run() 会怎样？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:41',
+    read: 3,
+    hot: true,
+    tags: ['线程基础', 'start', 'run'],
+    summary: 'start() 才会真正启动新线程，随后 JVM 自动回调 run()；直接调 run() 只是普通方法调用，不会产生新线程，代码在调用者线程里同步执行。一个线程对象只能 start 一次。',
+    sections: [
+      { h: '30 秒速答', html: '<p>两点必答：</p><ol><li><code>start()</code> 让线程开始执行，JVM 会去调用该线程的 <code>run()</code> 方法；<strong>直接调 <code>run()</code> 只是普通方法调用</strong>，不会开启新线程，代码在当前线程同步跑完。</li><li>一个线程对象<strong>只能 start 一次</strong>，第二次抛 <code>IllegalThreadStateException</code>。</li></ol>' },
+      { h: '为什么', html: '<p>Thread 的 Javadoc 把这两件事分得很清楚：<code>start()</code> 的职责是「让这个线程开始执行，JVM 调用它的 run 方法」；而 <code>run()</code> 只是承载线程要执行的逻辑体。也就是说 <code>run()</code> 是回调方法，不是启动入口。</p><p>从状态机看，调用 <code>start()</code> 才让线程从 <code>NEW</code> 进入 <code>RUNNABLE</code>；直接调 <code>run()</code> 时线程状态根本没变。</p>' },
+      { h: '场景与取舍', html: '<p>实际写法上，一般用 <code>Runnable</code> / <code>Callable</code> 交给线程池，而不是手动 <code>new Thread().start()</code>——线程池能复用线程、限制并发度、统一命名和异常处理。需要返回值的用 <code>Callable</code>，这也是和 <code>Runnable</code> 的常见连带追问。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>创建线程有几种方式？</strong> 继承 Thread、实现 Runnable、实现 Callable（配合 FutureTask）、用线程池；前三种本质上都是重写/传入线程体。</li><li><strong>为什么推荐实现 Runnable 而不是继承 Thread？</strong> Java 单继承，实现接口更灵活；任务与线程解耦，可被线程池复用。</li><li><strong>start 两次会怎样？</strong> 抛 <code>IllegalThreadStateException</code>，官方明确「never legal to start a thread more than once」。</li></ul>' },
+      { h: '易错点', html: '<ul><li>以为「调了 run 就是多线程」——这是这题最经典的翻车点。</li><li>以为 start() 后线程立即执行——实际是进入可执行状态，何时运行由调度器决定。</li><li>重复 start 同一个 Thread 对象。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java 多线程高频八股文：从线程创建到线程池 - CSDN openEuler', url: 'https://openeuler.csdn.net/69f771360a2f6a37c5a7b0ac.html', note: '公开题集，含 start() 与 run() 区别原题' },
+      { title: 'java高频面试题（2025最新） - 魔乐社区', url: 'https://modelers.csdn.net/69a50a637bbde9200b9ac9f2.html', note: '公开题集，含线程创建方式与 start/run 对比' }
+    ],
+    refs: [
+      { title: 'Thread (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/Thread.html', supports: 'start() 使线程开始执行、JVM 调用 run()；明确「never legal to start a thread more than once」' }
+    ]
+  },
+  {
+    id: 'sleep-wait-join-yield',
+    title: 'sleep()、wait()、join()、yield() 有什么区别？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:42',
+    read: 5,
+    hot: true,
+    tags: ['线程方法', '锁', '协作'],
+    summary: '最核心的一条：sleep 不释放锁，wait 释放锁。sleep 属 Thread 且不释放监视器；wait 属 Object、必须在同步块内、释放监视器并进等待集；join 等目标线程结束；yield 只是给调度器的让步提示。',
+    sections: [
+      { h: '30 秒速答', html: '<p>先背对比骨架：</p><ul><li><strong>归属</strong>：<code>sleep</code>/<code>join</code>/<code>yield</code> 是 <code>Thread</code> 的方法，<code>wait</code> 是 <code>Object</code> 的方法。</li><li><strong>锁</strong>：<code>sleep</code> 不释放锁（官方原话「does not lose ownership of any monitors」），<code>wait</code> 释放当前对象的监视器。</li><li><strong>用途</strong>：sleep 单纯暂停执行；wait 用于线程间通信；join 等待另一个线程结束；yield 只是「我愿意让出 CPU」的提示，不保证真的让出。</li><li><strong>状态</strong>：sleep 与带超时的 wait/join 进 <code>TIMED_WAITING</code>；无超时的 wait/join 进 <code>WAITING</code>。</li></ul>' },
+      { h: '为什么', html: '<p><code>wait</code> 之所以释放锁，是因为它的语义是「等一个条件成立」，条件要被别的线程修改——如果自己抱着锁不放，别人根本改不了，所以必须先进入对象的 wait set 并放弃监视器。</p><p>官方还特别提醒：<code>wait</code> 可能发生<strong>虚假唤醒</strong>（spurious wakeup），所以必须放在检查条件的循环里：</p><p><code>synchronized (obj) { while (条件不成立) obj.wait(); }</code></p><p>这是 wait 的标准写法，也是面试官爱追问的点。</p>' },
+      { h: '场景与取舍', html: '<ul><li>只是想让当前线程暂停一会儿 → <code>Thread.sleep(ms)</code>，不释放锁。</li><li>等某个条件、需要被唤醒 → <code>wait/notify</code> 或更推荐的 <code>Condition</code>、<code>CountDownLatch</code>。</li><li>等某线程跑完再汇总 → <code>join()</code>，底层就是 <code>wait</code> 循环判断线程是否存活。</li><li>不要用 <code>yield()</code> 做同步控制，它只是提示，JVM 可以忽略。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>wait() 用完后怎么正确唤醒？</strong> <code>notify()</code> 唤醒一个、<code>notifyAll()</code> 唤醒全部；被唤醒后要重新抢锁才能继续执行，且通常优先用 notifyAll 避免信号丢失。</li><li><strong>sleep 会释放锁吗？</strong> 不会，只让出 CPU 使用权；这正是它和 wait 最大的区别。</li><li><strong>wait 为什么必须在同步块里调用？</strong> 因为它必须先持有该对象的监视器，否则抛 <code>IllegalMonitorStateException</code>。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 sleep 和 wait 的锁行为说反，这是最高频翻车点。</li><li>用 <code>if</code> 而不是 <code>while</code> 包 wait，忽略虚假唤醒。</li><li>以为 <code>yield()</code> 能强制切换线程——官方只说它是「a hint to the scheduler」。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java并发常见面试题总结（上） - JavaGuide', url: 'https://javaguide.cn/java/concurrent/java-concurrent-questions-01', note: '公开题集，含 sleep() 与 wait() 对比原题' },
+      { title: 'Java并发高频面试题（2026最新版） - CSDN DevPress', url: 'https://devpress.csdn.net/v1/article/detail/153731425', note: '公开题集，含 sleep/wait/join/yield 区别原题' }
+    ],
+    refs: [
+      { title: 'Thread (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/Thread.html', supports: 'sleep 不释放监视器；join 等待线程终止；yield 只是给调度器的提示' },
+      { title: 'Object (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/Object.html', supports: 'wait 释放对象监视器并进入 wait set；官方要求用 while 循环防止虚假唤醒；notify/notifyAll 语义' }
+    ]
+  },
+  {
+    id: 'wait-notify-on-object',
+    title: '为什么 wait()、notify()、notifyAll() 定义在 Object 类，而不是 Thread 类？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:43',
+    read: 4,
+    hot: false,
+    tags: ['Object', '监视器锁', '线程通信'],
+    summary: '因为这三个方法操作的是「对象的监视器锁」，而锁属于对象、不属于线程。wait 的作用是让线程释放指定对象的锁并进入该对象的等待集，所以天然应该由 Object 提供。',
+    sections: [
+      { h: '30 秒速答', html: '<p>一句话：<strong>锁是对象的，不是线程的</strong>。这三个方法都是围绕「某个对象的监视器」工作的——等待它的 wait set、释放它的锁、唤醒在它上面等待的线程。它们的操作主体是对象，所以定义在 <code>Object</code> 上；如果放在 <code>Thread</code> 上，就无法表达「在哪个对象上等待 / 唤醒」。</p>' },
+      { h: '为什么', html: '<p>从官方 Javadoc 看，<code>wait</code> 的语义是「当前线程把自己放进<strong>这个对象</strong>的 wait set，并放弃<strong>这个对象</strong>的所有同步声明」；<code>notify</code> 是「唤醒在<strong>这个对象</strong>监视器上等待的一个线程」。两者都强绑定到一个具体对象实例。</p><p>获得对象监视器的三种方式也印证了这一点：执行该对象的 synchronized 实例方法、执行以该对象加锁的 synchronized 块、执行该类的 synchronized 静态方法（Class 对象）。同一个时刻只有一个线程能拥有某个对象的监视器。</p>' },
+      { h: '场景与取舍', html: '<p>如果真把 wait/notify 放在 Thread 上，线程间通信就必须额外传一个「锁对象」参数，语义反而绕。Java 选择把它们放在 Object 上，让「加锁对象」和「等待/唤醒对象」天然是同一个，代码里 <code>synchronized(lock) { lock.wait(); }</code> 一眼就能看出在等哪把锁。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>wait 和 notify 成对出现吗？</strong> notify 只唤醒一个且选择是任意的，通常优先 notifyAll，避免唤醒错线程导致死锁。</li><li><strong>不在同步块里调用 wait 会怎样？</strong> 抛 <code>IllegalMonitorStateException</code>。</li><li><strong>wait 会释放哪把锁？</strong> 只释放调用它的那个对象的锁；该线程持有的其他对象的锁仍保持。</li></ul>' },
+      { h: '易错点', html: '<ul><li>答成「历史原因 / 随便设计的」——没抓到「锁属于对象」这个本质。</li><li>忽略「wait 只释放当前对象锁，不释放其他锁」这个细节。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'java高频面试题（2025最新） - 魔乐社区', url: 'https://modelers.csdn.net/69a50a637bbde9200b9ac9f2.html', note: '公开题集，含「为什么 wait/notify 定义在 Object 类」原题' }
+    ],
+    refs: [
+      { title: 'Object (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/Object.html', supports: 'wait 把当前线程放入该对象的 wait set 并释放该对象的同步声明；notify 唤醒该对象监视器上等待的线程；获得监视器的三种方式' }
+    ]
+  },
+  {
+    id: 'daemon-vs-user-thread',
+    title: '守护线程和用户线程有什么区别？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:44',
+    read: 3,
+    hot: false,
+    tags: ['守护线程', 'JVM 退出'],
+    summary: '唯一本质区别是「JVM 是否等它结束」：只剩守护线程时 JVM 直接退出，不等它们跑完。守护线程是服务线程（如 GC），不能承担必须完成的业务逻辑。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>用户线程</strong>是干活的线程，JVM 会等所有用户线程结束才退出；<strong>守护线程</strong>（daemon）是给用户线程提供服务的，官方定义是「当 JVM 中只剩守护线程时，JVM 就会退出」。</p><p>典型守护线程是 GC 线程。用 <code>Thread.setDaemon(true)</code> 设置，且必须在 <code>start()</code> 之前调用。</p>' },
+      { h: '为什么', html: '<p>守护线程的存在意义是「伴随式服务」：它随用户线程启动而工作，用户线程都结束了，服务对象也没了，继续留着没有意义。所以 JVM 不把它当作退出的阻塞条件。</p><p>由此推出一条工程铁律：<strong>别把必须执行完的逻辑放在守护线程里</strong>。比如写文件、刷缓存、发消息这类操作，主线程一退出，守护线程可能被直接掐断，数据就丢了。</p>' },
+      { h: '场景与取舍', html: '<ul><li>适合做守护：心跳、监控、缓存清理、后台轮询这类「有它更好、没它也能退」的辅助任务。</li><li>不适合做守护：订单落库、消息投递、数据写入等必须完成的核心业务。</li><li>线程池里如果要用守护线程，需自定义 <code>ThreadFactory</code> 设置 daemon 属性。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>GC 线程是守护线程吗？</strong> 是，这是最常见的例子。</li><li><strong>守护线程能访问用户线程资源吗？</strong> 能，但要注意用户线程退出后资源可能已被销毁。</li><li><strong>子线程会继承父线程的 daemon 属性吗？</strong> 会，新线程默认继承创建它的线程（守护属性），线程池里要显式留意。</li></ul>' },
+      { h: '易错点', html: '<ul><li>以为守护线程「优先级低」——它和优先级是两回事，区别只在 JVM 退出行为。</li><li>把核心业务逻辑交给守护线程，导致进程退出时任务被中断。</li><li>在 <code>start()</code> 之后才调用 <code>setDaemon(true)</code>，会抛异常。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'java高频面试题（2025最新） - 魔乐社区', url: 'https://modelers.csdn.net/69a50a637bbde9200b9ac9f2.html', note: '公开题集，含守护线程与用户线程区别原题' },
+      { title: 'Java线程小记 - CSDN DevPress', url: 'https://devpress.csdn.net/awstech/6a465ff3662f9a54cb884458.html', note: '公开题集，含守护线程定义与典型案例' }
+    ],
+    refs: [
+      { title: 'Thread (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/Thread.html', supports: '官方原文：The Java Virtual Machine exits when the only threads running are all daemon threads' }
+    ]
+  },
+  {
+    id: 'volatile-atomic-visibility',
+    title: 'volatile 的作用是什么？能保证原子性吗？底层原理是什么？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:45',
+    read: 5,
+    hot: true,
+    tags: ['volatile', '可见性', '有序性', 'JMM'],
+    summary: 'volatile 保证可见性和有序性，不保证复合操作的原子性。写 volatile 会立即对其他线程可见，并禁止特定指令重排序；但 i++ 这种读-改-写三步操作仍然会丢更新，要用原子类或锁。',
+    sections: [
+      { h: '30 秒速答', html: '<p>两保证一不保证：</p><ul><li><strong>保证可见性</strong>：一个线程改了 volatile 变量，其他线程能立刻看到最新值。</li><li><strong>保证有序性</strong>：禁止特定指令重排序。</li><li><strong>不保证原子性</strong>：<code>count++</code> 是读-改-写三步，volatile 锁不住这个过程，多线程下仍会丢更新。</li></ul><p>底层靠内存屏障：写 volatile 时插入写屏障把工作内存值刷回主内存，读时插入读屏障让工作内存失效、从主内存重读；同时在字节码层面体现为禁止重排序。适用场景是「一个线程写、多个线程读」的状态标记，如停止开关、DCL 单例。</p>' },
+      { h: '为什么', html: '<p>JLS 的 happens-before 规则里有明确一条：<strong>对一个 volatile 变量的写，happens-before 后续对这个变量的读</strong>。这意味着写线程在写 volatile 之前的所有操作结果，对读到这个新值的读线程都可见——这就是「可见性」的规范依据，不是玄学。</p><p>至于原子性，JLS 只承诺「单次 volatile 读/写」有原子性和可见性保证，不承诺「读-改-写」复合操作。所以 <code>volatile int count; count++;</code> 依然会丢数据，要用 <code>AtomicInteger</code> 或加锁。</p>' },
+      { h: '场景与取舍', html: '<ul><li>状态标记、开关量（一个线程写、多个线程读）→ volatile 最轻量。</li><li>DCL 单例的 instance 字段 → 必须 volatile，防止拿到半初始化对象。</li><li>计数器、累加、库存扣减这类复合操作 → 用原子类或锁，别指望 volatile。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>volatile 能保证原子性吗？</strong> 不能。单次读写有原子性，但 i++ 这类复合操作没有。</li><li><strong>volatile 和 synchronized 的区别？</strong> volatile 是轻量同步机制，不阻塞、性能高，只管可见性和有序性；synchronized 是互斥锁，能保证原子性，但会阻塞。</li><li><strong>volatile 能替代锁吗？</strong> 只在「单写多读、无复合操作」的简单场景可以。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「volatile 保证线程安全」——这是错的，它不保证原子性。</li><li>把可见性理解成「其他线程立刻感知」，规范表述是 happens-before 的可见性保证，不要纠结物理时间。</li><li>以为 volatile 会让 i++ 变安全。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'JUC 实际业务高频面试题浅谈 - CSDN DevPress', url: 'https://devpress.csdn.net/v1/article/detail/161118802', note: '公开题集，含「volatile 关键字作用？能保证原子性吗？底层原理？」原题' },
+      { title: '架构面试题汇总：并发和锁（三） - 腾讯云', url: 'https://cloud.tencent.com/developer/article/2398578', note: '公开题集，含 volatile 内存语义与可见性保证原题' }
+    ],
+    refs: [
+      { title: 'Java Language Specification 8.3.1.4 volatile Fields - Oracle', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.3.1.4', supports: 'volatile 字段在可见性和顺序上提供比普通字段更强的保证' },
+      { title: 'Java Language Specification 17.4.5 Happens-before Order - Oracle', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-17.html#jls-17.4.5', supports: '官方原文：A write to a volatile field happens-before every subsequent read of that field' },
+      { title: 'AtomicInteger (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/atomic/AtomicInteger.html', supports: '原子自增的正确做法，value 字段由 volatile 修饰且用 CAS 更新' }
+    ]
+  },
+  {
+    id: 'dcl-volatile-reordering',
+    title: '什么是指令重排序？DCL 单例为什么必须加 volatile？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:46',
+    read: 5,
+    hot: true,
+    tags: ['指令重排序', 'DCL', '单例', 'volatile'],
+    summary: 'DCL 不加 volatile 时，new 对象的三步（分配内存→初始化→赋值引用）可能被重排序成「分配→赋值→初始化」，另一个线程拿到引用时对象还没初始化完，导致空指针或读到默认值。volatile 禁止这一步重排序。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>指令重排序</strong>是编译器和 CPU 在不改变单线程执行结果的前提下，调整指令执行顺序以优化性能；单线程无感，多线程可能出错。</p><p><strong>DCL 必须加 volatile 的原因</strong>：<code>instance = new Singleton()</code> 看似一步，实际是三步：① 分配内存 ② 初始化对象 ③ 把引用赋值给 instance。重排序后可能变成 ①③②。线程 A 执行到③时线程 B 进来，外层判空发现 instance 非 null 就直接返回，拿到的是<strong>还没初始化完的半对象</strong>，访问字段可能报错或读到默认值。给 instance 加 volatile 会禁止这一步重排序，同时保证初始化结果对其他线程可见。</p>' },
+      { h: '为什么', html: '<p>关键在于 happens-before：volatile 写 happens-before 后续对同一变量的读。加了 volatile 后，构造器的初始化动作（在 volatile 写之前）对读到新引用的线程（在 volatile 读之后）可见，且不会被重排到赋值之后。</p><p>不加 volatile 时，JMM 允许其它线程「提前」看到对 instance 的写入，这是重排序 + 可见性两个问题叠加的结果。</p>' },
+      { h: '场景与取舍', html: '<ul><li>懒加载单例且要兼顾性能 → DCL + volatile，这是正确写法。</li><li>更简单的方案：静态内部类持有单例，或枚举单例，天然由 JVM 保证初始化安全，不需要手写 DCL。</li><li>不追求懒加载 → 直接用饿汉式，最简单。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么 double check（两次判空）？</strong> 第一次避免每次都加锁；第二次防止多个线程同时通过第一次检查后重复创建。</li><li><strong>volatile 在这里解决的是可见性还是有序性？</strong> 两者都有，重点是禁止「赋值引用」与「初始化对象」之间的重排序。</li><li><strong>不用 volatile 会一定出错吗？</strong> 不一定每次都出错，但在 JMM 下这是未被保证的行为，属于隐患，必须避免。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「DCL 有问题所以不能用」——正解是加 volatile 就没问题。</li><li>漏掉 volatile，只写双重判空 + synchronized。</li><li>把重排序解释成「JVM 随机打乱代码」，应强调是在不改变单线程结果前提下的优化。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'JUC 实际业务高频面试题浅谈 - CSDN DevPress', url: 'https://devpress.csdn.net/v1/article/detail/161118802', note: '公开题集，含「什么是指令重排序？DCL 单例为什么必须加 volatile？」原题' },
+      { title: 'Java并发面试常见考点 - 华为云', url: 'https://bbs.huaweicloud.cn/blogs/375381', note: '公开题集，含 DCL 与 volatile 关系追问' }
+    ],
+    refs: [
+      { title: 'Java Language Specification 17.4.5 Happens-before Order - Oracle', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-17.html#jls-17.4.5', supports: 'volatile 写 happens-before 后续读；为 DCL 的正确性提供规范依据' },
+      { title: 'Java Language Specification 17.4.1 Shared Variables - Oracle', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-17.html#jls-17.4.1', supports: '多线程在共享主存上执行，规范定义了读共享内存可能看到哪些值，是重排序问题的来源' }
+    ]
+  },
+  {
+    id: 'synchronized-vs-reentrantlock',
+    title: 'synchronized 和 ReentrantLock 有什么区别？怎么选型？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:47',
+    read: 5,
+    hot: true,
+    tags: ['synchronized', 'ReentrantLock', '锁'],
+    summary: 'synchronized 是 JVM 内置监视器锁，自动加解锁、不可中断、非公平；ReentrantLock 是 JDK 层的显式锁，基于 AQS，支持可中断、超时 tryLock、公平锁、多个 Condition，但必须手动在 finally 释放。',
+    sections: [
+      { h: '30 秒速答', html: '<p>核心差异记四条：</p><ul><li><strong>实现层级</strong>：synchronized 是 JVM 关键字（内置监视器锁），ReentrantLock 是 JDK 提供的类，基于 AQS。</li><li><strong>加解锁方式</strong>：synchronized 自动释放（离开同步块或方法异常也会释放）；ReentrantLock 必须手动 <code>lock()</code> / <code>unlock()</code>，通常写在 <code>finally</code> 里。</li><li><strong>能力</strong>：ReentrantLock 支持 <code>tryLock(timeout)</code> 超时、<code>lockInterruptibly()</code> 可中断、公平锁构造参数、多个 <code>Condition</code> 精确唤醒；synchronized 都不支持。</li><li><strong>公平性</strong>：两者默认都是非公平，但 ReentrantLock 可以传 <code>true</code> 设成公平锁（代价是性能下降）。</li></ul><p><strong>选型</strong>：简单互斥、临界区小、逻辑清晰 → 优先 synchronized；需要超时防死锁、可中断、公平性、多条件队列 → ReentrantLock。</p>' },
+      { h: '为什么', html: '<p>官方对 ReentrantLock 的定位就是「与 synchronized 具有相同基本行为和语义，但具备扩展能力的互斥锁」。它额外提供：被最后成功加锁的线程持有（可重入）、<code>tryLock</code> 仅在当前无其他线程持有时获取、<code>lockInterruptibly</code> 在等待时可响应中断、可选公平参数、以及 <code>newCondition()</code>。</p><p>代价是「手动」：忘了在 finally 里 unlock 就可能造成锁永久占用，这是 ReentrantLock 最常见的事故来源。</p>' },
+      { h: '场景与取舍', html: '<ul><li>业务里 90% 的简单同步 → synchronized，代码短、心智负担低，JDK 6 之后性能已大幅优化。</li><li>要避免线程无限期阻塞等锁 → <code>tryLock(timeout)</code>。</li><li>要实现生产者-消费者多条件精确唤醒 → 多个 <code>Condition</code>。</li><li>对公平性敏感（较少）→ 公平 ReentrantLock，但要接受吞吐下降。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>两者都是可重入锁吗？</strong> 都是。ReentrantLock 由「最后成功加锁且尚未解锁的线程」持有，同一线程可再次加锁。</li><li><strong>synchronized 能响应中断吗？</strong> 等待锁的过程中不能；ReentrantLock 的 <code>lockInterruptibly()</code> 可以。</li><li><strong>为什么有了 synchronized 还要 ReentrantLock？</strong> 为了超时、可中断、公平性、多 Condition 这些精细控制能力。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说 synchronized 一定比 ReentrantLock 慢——现代 JDK 优化后，简单场景差距很小。</li><li>用 ReentrantLock 却忘记 finally 释放锁。</li><li>以为 synchronized 可以通过参数设成公平锁——它只能是非公平的。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '架构面试题汇总：并发和锁（三） - 腾讯云', url: 'https://cloud.tencent.com/developer/article/2398578', note: '公开题集，含 synchronized 与 ReentrantLock 对比原题' },
+      { title: '并发与异步任务核心问答 - GitHub agent_java_offer', url: 'https://github.com/huangjun-314222/agent_java_offer/blob/HEAD/docs/interview_prep/02_%E5%90%8E%E7%AB%AF/04_%E5%B9%B6%E5%8F%91%E4%B8%8E%E5%BC%82%E6%AD%A5%E4%BB%BB%E5%8A%A1/01_%E6%A0%B8%E5%BF%83%E9%97%AE%E7%AD%94.md', note: '公开题集，含 synchronized vs ReentrantLock 与生产选型' }
+    ],
+    refs: [
+      { title: 'ReentrantLock (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/locks/ReentrantLock.html', supports: '官方定位：与 synchronized 语义相同但有扩展能力；可重入、tryLock、lockInterruptibly、公平参数、newCondition' },
+      { title: 'Object (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/Object.html', supports: 'synchronized 依赖对象监视器，同一时刻只有一个线程能拥有 monitor' }
+    ]
+  },
+  {
+    id: 'aqs-principle',
+    title: '谈谈你对 AQS 的理解？AQS 怎么实现可重入锁？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:48',
+    read: 5,
+    hot: true,
+    tags: ['AQS', 'ReentrantLock', '同步器'],
+    summary: 'AQS（AbstractQueuedSynchronizer）是 JUC 的同步框架：用一个 volatile int state 表示资源状态，配合 FIFO 等待队列；抢不到资源的线程入队挂起，释放时唤醒后继。ReentrantLock 用 state 记录重入次数实现可重入。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三句话骨架：</p><ol><li><strong>是什么</strong>：AQS 是构建阻塞锁和同步器（信号量、事件等）的框架，底层是<strong>一个 volatile int state</strong> + <strong>一条 FIFO 等待队列</strong>。</li><li><strong>怎么工作</strong>：线程先尝试 CAS 改 state 抢资源；成功就执行；失败就封装成节点加入队列并挂起；持有资源的线程释放时改 state 并唤醒队列中的后继节点。</li><li><strong>两种模式</strong>：独占模式（exclusive，如 ReentrantLock，同一时刻只有一个线程能成功）和共享模式（shared，如 Semaphore、CountDownLatch，多个线程可同时成功）。</li></ol><p><strong>可重入</strong>：ReentrantLock 把 state 当作「锁被持有的次数」。同一线程第一次加锁 state 从 0 变 1，重入时再 +1；每次 unlock 减 1，减到 0 才真正释放锁并唤醒后继。</p>' },
+      { h: '为什么', html: '<p>JDK 官方把 AQS 定义为「依赖单个原子 int 值表示状态、并基于 FIFO 等待队列实现阻塞锁及相关同步器的框架」。把「状态表示」和「排队阻塞」这两件所有同步器都要做的事抽出来，上层只需定义「state 的语义」和「什么条件能获取/释放」，所以 ReentrantLock、CountDownLatch、Semaphore 都基于它实现。</p>' },
+      { h: '场景与取舍', html: '<p>日常业务不该自己继承 AQS 写同步器——除非要实现 JDK 没有的同步语义。理解 AQS 的价值在于：看懂 ReentrantLock、CountDownLatch、Semaphore 的源码实现，面试能把「一个 state + 一条队列」讲清楚，就抓住了 JUC 的主干。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>AQS 的 state 是什么？</strong> 一个 volatile int，语义由子类定义：ReentrantLock 里是重入次数，Semaphore 里是许可数，CountDownLatch 里是计数。</li><li><strong>哪些同步器基于 AQS？</strong> ReentrantLock、Semaphore、CountDownLatch、ReentrantReadWriteLock 等。</li><li><strong>公平和非公平怎么实现的？</strong> 非公平锁直接 CAS 抢；公平锁先检查队列里是否有等待者，有就排队。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 AQS 说成「一个具体的锁」——它是框架/基类，不是锁本身。</li><li>只背「state + 队列」却说不出 state 在不同同步器里的含义。</li><li>混淆独占模式和共享模式。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Java并发面试常见考点 - 华为云', url: 'https://bbs.huaweicloud.cn/blogs/375381', note: '公开题集，含「谈谈你对 AQS 的理解，AQS 如何实现可重入锁」原题' },
+      { title: '2026大厂高并发高频面试题汇总 - 今日头条', url: 'https://m.toutiao.com/article/7685758963119407657', note: '公开面经汇总，含 AQS 底层原理与核心数据结构' }
+    ],
+    refs: [
+      { title: 'AbstractQueuedSynchronizer (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/locks/AbstractQueuedSynchronizer.html', supports: '官方定义：基于 FIFO 等待队列与单个原子 int 状态的同步器框架，支持独占/共享两种模式' },
+      { title: 'ReentrantLock (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/locks/ReentrantLock.html', supports: '可重入锁语义与可选公平参数，印证 AQS state 记录持有次数的实现思路' }
+    ]
+  },
+  {
+    id: 'jmm-happens-before',
+    title: '什么是 Java 内存模型（JMM）？happens-before 规则有哪些？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:49',
+    read: 6,
+    hot: true,
+    tags: ['JMM', 'happens-before', '内存模型'],
+    summary: 'JMM 是规范，定义多线程在共享内存上的读写可见性规则，核心是 happens-before：A happens-before B，则 A 的结果对 B 可见且排在 B 之前。要背程序顺序、监视器锁、volatile、start、join、中断、finalizer、传递性这几条。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>JMM 是规范，不是实现</strong>：它定义了多线程程序读写共享内存时，一个读能看到哪个值的规则，解决可见性、有序性、原子性问题。</p><p><strong>happens-before</strong> 是这套规则的核心：如果 A happens-before B，那么 A 的结果对 B 可见，且 A 排在执行顺序上 B 之前。规范里的关键规则：</p><ol><li>程序顺序：同一线程中，前面的操作 hb 后面的操作。</li><li>监视器锁：对锁的解锁 hb 后续对同一锁的加锁。</li><li>volatile：对 volatile 字段的写 hb 后续的读。</li><li>线程启动：对线程 <code>start()</code> 的调用 hb 该线程中的任何操作。</li><li>线程终止：线程中所有操作 hb 其他线程成功从该线程 <code>join()</code> 返回。</li><li>中断：<code>interrupt()</code> 调用 hb 被中断线程检测到中断事件。</li><li>对象终结：构造器结束 hb 该对象 finalizer 开始。</li><li>传递性：A hb B 且 B hb C，则 A hb C。</li></ol>' },
+      { h: '为什么', html: '<p>JLS 原文对 happens-before 的定义是：两个动作可被 happens-before 关系排序，若一个动作 happens-before 另一个，则<strong>第一个对第二个可见，且排在第二个之前</strong>。</p><p>要注意「happens-before」不等于「时间上先发生」——它表达的是可见性与顺序的保证。只要满足 happens-before，即使底层重排序了，也要注意结果必须表现为规范要求的那样。JLS 只定义 shared/heap memory，所谓的「工作内存 / 主内存」是帮助理解的抽象模型，不是物理硬件的准确描述。</p>' },
+      { h: '场景与取舍', html: '<p>这题的价值是「证明代码正确性」：比如 volatile 标记位为什么能保证可见性、DCL 为什么必须 volatile、start() 之前写的变量为什么子线程能看到——都能用 happens-before 规则推导出来，而不是靠背结论。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>happens-before 是时间先后吗？</strong> 不是，它是可见性和顺序的保证关系。</li><li><strong>没有 happens-before 关系会怎样？</strong> JMM 不保证其可见性和执行顺序，可能出现读到旧值等未定义行为。</li><li><strong>JMM 和 JVM 的关系？</strong> JMM 是规范，JVM 实现只要保证规范的效果即可，具体可以用屏障、缓存一致性协议等手段。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 JMM 说成「物理内存结构」——它是抽象规范。</li><li>把「工作内存」当成真实的一级缓存去答，规范层面并不这么定义。</li><li>漏掉传递性规则，无法解释复合场景的可见性。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '【Java并发编程】JMM Java内存模型 - 阿里云开发者社区', url: 'https://developer.aliyun.com/article/1736309', note: '公开题集，含 JMM 与 happens-before 规则原题' },
+      { title: '什么是 Java 的 happens-before 规则？- 面试鸭', url: 'https://www.mianshiya.com/history/1832833835383963649/question/1780933295039606785', note: '公开题集，含 happens-before 八大规则' }
+    ],
+    refs: [
+      { title: 'Java Language Specification 17.4.5 Happens-before Order - Oracle', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-17.html#jls-17.4.5', supports: 'happens-before 的权威定义与规则：程序顺序、解锁加锁、volatile、start、join、终结、传递性' },
+      { title: 'Java Language Specification 17.4.4 Synchronization Order - Oracle', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-17.html#jls-17.4.4', supports: '中断规则：interrupt() 与检测中断之间的 synchronizes-with 关系' },
+      { title: 'Java Language Specification 17.4.1 Shared Variables - Oracle', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-17.html#jls-17.4.1', supports: '规范只定义共享内存/堆内存，是理解 JMM 抽象性的依据' }
+    ]
+  },
+  {
+    id: 'cas-aba-problem',
+    title: 'CAS 原理是什么？什么是 ABA 问题？怎么解决？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:50',
+    read: 6,
+    hot: true,
+    tags: ['CAS', 'ABA', '原子类', '无锁'],
+    summary: 'CAS 是「比较并交换」：拿预期值 A 和内存值 V 比较，相等就改成新值 B，否则重试，靠 CPU 指令保证原子性。ABA 是值从 A 改成 B 又改回 A，CAS 会误判「没变过」，用 AtomicStampedReference 加版本号解决。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>CAS</strong>（Compare And Swap）三个操作数：内存位置 V、预期原值 A、新值 B。当 V 的值等于 A 时，才把 V 改成 B，否则不修改并返回失败；典型用法是失败后自旋重试。它是乐观锁思路，靠硬件指令保证「比较 + 交换」这一步原子。</p><p><strong>ABA 问题</strong>：一个值从 A 被改成 B，又被改回 A，CAS 检查时发现还是 A，就认为没人改过并成功交换，但中间状态变化被掩盖了。在纯数值计数场景通常无害，在链表/栈这类涉及节点复用的无锁结构里可能造成节点丢失或重复插入。</p><p><strong>解决</strong>：用 <code>AtomicStampedReference</code>，把引用和 int 版本号绑在一起原子更新，CAS 时同时校验值和版本号；A→B→A 会变成 A1→B2→A3，版本号不同，CAS 失败。</p>' },
+      { h: '为什么', html: '<p>CAS 的三大经典问题要一起答：</p><ul><li><strong>ABA</strong>：只比当前值、不记录修改历史，用版本号解决。</li><li><strong>自旋开销</strong>：竞争激烈时大量线程反复失败重试，CPU 空转；可以用退避、分段（如 LongAdder）或改回锁。</li><li><strong>只能保证一个变量的原子性</strong>：多变量要封装成对象用 <code>AtomicReference</code>，或者直接用锁。</li></ul><p>源码层面，JDK 8 的 <code>AtomicInteger</code> 用 <code>volatile int value</code> + <code>Unsafe.compareAndSwapInt</code> 实现 CAS；<code>incrementAndGet()</code> 走的是 <code>Unsafe.getAndAddInt</code>，<code>getAndUpdate()</code> 这类自定义函数式更新才是显式的「循环 + compareAndSet」自旋写法。</p>' },
+      { h: '场景与取舍', html: '<ul><li>低竞争的单变量计数、状态翻转 → CAS/原子类，无锁、开销小。</li><li>高并发纯计数 → <code>LongAdder</code> 分段，比 AtomicLong 在高竞争下更优。</li><li>涉及指针/节点复用的无锁数据结构 → 必须防 ABA，用带版本号的原子引用。</li><li>临界区复杂、多变量、竞争高 → 老实用锁，别硬上 CAS。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>CAS 的底层靠什么保证原子？</strong> CPU 的 cmpxchg 类原子指令，由硬件保证读-比-写不可被打断。</li><li><strong>ABA 在哪些场景真的有害？</strong> 无锁栈/队列、对象地址复用；单纯整型自增通常无害。</li><li><strong>除了 AtomicStampedReference 还有什么方案？</strong> <code>AtomicMarkableReference</code> 用布尔标记位，适合只需标记「逻辑删除」的场景。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 ABA 说成「CAS 的 bug」——它是纯值比较语义的固有特性，不是实现错误。</li><li>说「CAS 完全无开销」——高竞争下自旋的 CPU 消耗可能超过锁。</li><li>说「AtomicInteger.incrementAndGet 是 for 循环 + compareAndSet」——JDK 8 源码实际走 Unsafe.getAndAddInt。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '并发深巷里的 CAS 与 ABA - 天翼云', url: 'https://www.ctyun.cn/developer/article/736316096696389', note: '公开题集，含 CAS 原理与 ABA 问题高频陷阱' },
+      { title: '【总结】CAS - 牛客博客', url: 'https://blog.nowcoder.net/n/49e9530906f54beabfb72e616ed50ee5', note: '公开面试精华，含 CAS 三大缺点与 ABA 解法' }
+    ],
+    refs: [
+      { title: 'AtomicStampedReference (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/atomic/AtomicStampedReference.html', supports: '官方定义：把引用与 int stamp 绑定原子更新，compareAndSet 同时校验引用与版本号' },
+      { title: 'AtomicInteger.java - OpenJDK 8u', url: 'https://raw.githubusercontent.com/openjdk/jdk8u/master/jdk/src/share/classes/java/util/concurrent/atomic/AtomicInteger.java', supports: 'value 为 volatile int；compareAndSet 调用 Unsafe.compareAndSwapInt；getAndUpdate 使用循环 + compareAndSet' }
+    ]
+  },
+  {
+    id: 'countdownlatch-cyclicbarrier-semaphore',
+    title: 'CountDownLatch、CyclicBarrier、Semaphore 有什么区别？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:51',
+    read: 5,
+    hot: true,
+    tags: ['JUC工具', '同步器', '限流'],
+    summary: 'CountDownLatch 是「一个线程等 N 个任务完成」，一次性不可重置；CyclicBarrier 是「N 个线程互相等，到齐再一起走」，可循环复用且支持屏障回调；Semaphore 是「控制同时访问资源的线程数」，本质是许可计数。',
+    sections: [
+      { h: '30 秒速答', html: '<p>一张对比表直接背：</p><ul><li><strong>CountDownLatch</strong>：一个/多个线程等其它线程的一组操作完成。计数从 N 递减到 0，await 阻塞到 0；<strong>一次性，count 不能重置</strong>。</li><li><strong>CyclicBarrier</strong>：一组线程互相等待，全部到达屏障点才一起放行；<strong>可循环复用</strong>，支持可选的 barrierAction 回调（最后一个到达的线程执行）。</li><li><strong>Semaphore</strong>：维护一组许可，<code>acquire()</code> 拿许可、<code>release()</code> 还许可，用来控制并发访问数量，可设公平性。</li></ul><p>记忆锚点：<strong>门闩等别人、栅栏大家等、信号量控人数</strong>。</p>' },
+      { h: '为什么', html: '<p>官方 CountDownLatch Javadoc 明确说它是「one-shot phenomenon — the count cannot be reset」，需要可重置的就用 CyclicBarrier。CyclicBarrier 的 Javadoc 则说它之所以叫 Cyclic，是因为「can be re-used after the waiting threads are released」，且屏障动作在最后一个线程到达后、放行之前执行。</p><p>Semaphore 的概念是「维护一组 permit」，<code>acquire()</code> 必要时阻塞直到拿到许可，<code>release()</code> 增加一个许可，可以选择公平参数。注意它并不真的创建许可对象，只是维护一个计数。</p>' },
+      { h: '场景与取舍', html: '<ul><li>主线程等多个子任务全部完成再汇总 → CountDownLatch。</li><li>多阶段并行计算，每轮结束要合并结果再进入下一轮 → CyclicBarrier + barrierAction。</li><li>接口限流、连接池、控制同时访问下游的并发数 → Semaphore。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>CountDownLatch 能循环用吗？</strong> 不能，计数归零后 await 立即返回；要循环用 CyclicBarrier。</li><li><strong>CyclicBarrier 有线程中断会怎样？</strong> 官方的 all-or-none breakage 模型：一个线程提前离开，其他等待线程都会抛 <code>BrokenBarrierException</code>，屏障进入 broken 状态。</li><li><strong>三者底层？</strong> CountDownLatch 和 Semaphore 基于 AQS 共享模式；CyclicBarrier 内部用 ReentrantLock + Condition。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 CountDownLatch 和 CyclicBarrier 的等待方向搞反：前者是「一方等多方」，后者是「多方互等」。</li><li>以为 CyclicBarrier 的回调由固定线程执行——官方说最后一个到达的线程执行，且 await 返回到达序号可用于指定。</li><li>用 CountDownLatch 做需要多轮的场景。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'CountDownLatch / CyclicBarrier / Semaphore 面试高频问答清单 - 博客园', url: 'https://www.cnblogs.com/wochunyang/articles/21818106', note: '公开题集，含三者区别原题与面试速记模板' },
+      { title: '京东二面：CountDownLatch、CyclicBarrier、Semaphore 区别', url: 'http://mp.weixin.qq.com/s?__biz=MzkwNjQ5NDA5Mg==&mid=2247484822&idx=1&sn=96beae07cd3a7d8ed2427f08a36296bb', note: '公开面经，明确京东二面真题' }
+    ],
+    refs: [
+      { title: 'CountDownLatch (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/CountDownLatch.html', supports: 'one-shot 不可重置；await/countDown 语义；官方建议需要重置时用 CyclicBarrier' },
+      { title: 'CyclicBarrier (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/CyclicBarrier.html', supports: '可复用；barrierAction 由最后到达线程执行；breakage 模型与 BrokenBarrierException' },
+      { title: 'Semaphore (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/Semaphore.html', supports: 'permit 计数；acquire/release 语义；可选公平参数' }
+    ]
+  },
+  {
+    id: 'threadlocal-memory-leak',
+    title: 'ThreadLocal 原理是什么？为什么会导致内存泄漏？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:52',
+    read: 6,
+    hot: true,
+    tags: ['ThreadLocal', '内存泄漏', '弱引用'],
+    summary: 'ThreadLocal 把变量放进当前线程自己的 ThreadLocalMap，实现线程隔离。内存泄漏的根因是 Entry 的 key 是弱引用、value 是强引用：key 被 GC 后变为 null，value 仍被「线程→map→entry→value」强引用链持有；线程池线程长期复用，value 无法回收。用完必须 remove()。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>原理</strong>：ThreadLocal 提供线程局部变量，每个线程通过 get/set 访问时拿到的是<strong>自己独立的一份副本</strong>。数据实际存在当前线程的 <code>ThreadLocalMap</code> 里，ThreadLocal 实例作为 key；典型用法是声明为 <code>private static</code> 字段。</p><p><strong>内存泄漏</strong>：ThreadLocalMap 的 Entry 中 <strong>key 是弱引用、value 是强引用</strong>。当外部对 ThreadLocal 的强引用消失，GC 会回收 key，Entry 变成 key=null 的「脏条目」；但 value 还被 <code>Thread → threadLocals → Entry → value</code> 这条强引用链挂着。普通线程结束就销毁，影响小；<strong>线程池线程长期存活</strong>，value 一直占内存，越积越多最终 OOM。</p><p><strong>正确做法</strong>：用完在 <code>finally</code> 里调用 <code>remove()</code>。</p>' },
+      { h: '为什么', html: '<p>很多人误以为「弱引用是泄漏元凶」，其实反过来：弱引用是 JDK 的防护设计——即使外部忘了释放 ThreadLocal，key 也能被回收。真正的问题是 value 是强引用，且线程池的线程不结束。</p><p>OpenJDK 源码注释写得很直白：ThreadLocalMap 用弱引用作 key，是为了「处理体量大且长生命周期的使用」；但没有引用队列，stale entry <strong>只在表开始空间不足时才保证被清除</strong>。也就是说不能指望 JVM 自动清理，必须手动 remove。</p><p>为什么 value 不也设成弱引用？因为那样 <code>set()</code> 进去的对象只要没别处强引用，下次 GC 就没了，<code>get()</code> 拿到 null，数据直接丢失。</p>' },
+      { h: '场景与取舍', html: '<p>典型场景是 Web 请求里透传用户上下文、TraceId、事务上下文：拦截器 <code>set()</code>，在 finally / 请求结束回调里 <code>remove()</code>。除了泄漏，不清理还会造成<strong>线程池线程复用导致的数据串位</strong>——上一个请求的用户信息被下一个请求读到，这比 OOM 更隐蔽也更危险。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么 key 是弱引用？</strong> 让 ThreadLocal 对象在外部无引用时能被回收，降低泄漏风险。</li><li><strong>为什么 value 不能是弱引用？</strong> 否则值随时可能被 GC 掉，get 拿到 null。</li><li><strong>ThreadLocalMap 怎么解决哈希冲突？</strong> 开放寻址法（线性探测），不是 HashMap 的拉链法。</li><li><strong>InheritableThreadLocal 是什么？</strong> 子线程可以继承父线程中的值，但线程池场景下要注意继承时机与清理。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把责任全推给「弱引用」——根因是 value 强引用 + 线程长期存活 + 未 remove。</li><li>以为 ThreadLocal 存在 ThreadLocal 对象里——实际存在各线程自己的 ThreadLocalMap 中。</li><li>只 set 不 remove，尤其在线程池里。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '面试官：ThreadLocal 导致内存泄漏的原因？- 腾讯云', url: 'https://cloud.tencent.com/developer/article/2685524', note: '公开面试题，含「ThreadLocal 为什么会导致内存泄漏」原题' },
+      { title: 'Java并发常见面试题总结（下） - JavaGuide', url: 'https://javaguide.cn/java/concurrent/java-concurrent-questions-03.html', note: '公开题集，含 ThreadLocal 原理与内存泄漏分析' }
+    ],
+    refs: [
+      { title: 'ThreadLocal (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/ThreadLocal.html', supports: '每个线程有独立副本；ThreadLocal 通常是 private static 字段；remove() 移除当前线程的值' },
+      { title: 'ThreadLocal.java - OpenJDK 8u', url: 'https://raw.githubusercontent.com/openjdk/jdk8u/master/jdk/src/share/classes/java/lang/ThreadLocal.java', supports: 'Entry extends WeakReference 且 value 为强引用；源码注释说明未提供引用队列，stale entry 只在表扩容时保证清除' }
+    ]
+  },
+  {
+    id: 'deadlock-conditions',
+    title: '死锁产生的四个必要条件是什么？如何避免和排查？',
+    category: '并发',
+    date: '2026-12-01',
+    time: '22:53',
+    read: 5,
+    hot: true,
+    tags: ['死锁', '排查', 'jstack'],
+    summary: '死锁四条件：互斥、持有并等待、不可剥夺、循环等待，缺一不可；破坏任意一个即可避免。排查用 jstack 看「Found one Java-level deadlock」，或用 ThreadMXBean.findDeadlockedThreads() 编程检测。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>死锁</strong>是两个或以上线程永久阻塞、互相等待对方释放资源的状态。</p><p><strong>四个必要条件（缺一不可）</strong>：</p><ol><li>互斥条件：资源同一时刻只能被一个线程占用。</li><li>持有并等待：线程已持有资源，还要申请新资源，且不释放已持有的。</li><li>不可剥夺：线程已获得的资源不能被强行抢走，只能自己释放。</li><li>循环等待：多个线程形成首尾相接的等待环。</li></ol><p><strong>避免</strong>：破坏其中任一条件。工程上最常用的是<strong>统一加锁顺序</strong>（破坏循环等待）、一次性申请所有资源（破坏持有并等待）、用 <code>tryLock(timeout)</code> 超时放弃（破坏不可剥夺）、缩短锁持有时间、不在锁内做耗时操作。</p><p><strong>排查</strong>：<code>jstack &lt;pid&gt;</code> 找输出里的 <code>Found one Java-level deadlock</code>，看 BLOCKED 线程和锁持有关系；也可用 JConsole/VisualVM，或代码里调 <code>ThreadMXBean.findDeadlockedThreads()</code>。</p>' },
+      { h: '为什么', html: '<p>官方 Java 教程用两个朋友互相鞠躬的例子解释死锁：每人都要等对方回礼才起身，两人同时鞠躬就永远卡住——双方各自持有一个资源、同时等待对方释放，正是循环等待。</p><p>四个条件是「必要条件」，意味着只要有一个不成立就形不成死锁。互斥通常无法破坏（加锁就是为了互斥），所以实践中盯住另外三个：一次性申请、可超时放弃、按固定顺序加锁。</p>' },
+      { h: '场景与取舍', html: '<ul><li>多个资源必须同时锁定 → 全局约定加锁顺序，或按资源 id 排序后加锁。</li><li>担心等锁无限阻塞 → <code>tryLock(timeout)</code>，拿不到就回滚释放已持有的锁。</li><li>线上已经死锁 → 先 jstack 定位，临时重启恢复，再改代码消除成因。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>死锁、活锁、饥饿区别？</strong> 死锁是互相阻塞不动；活锁是都在跑但互相谦让没进展；饥饿是长期抢不到资源。</li><li><strong>死锁一定发生在 synchronized 之间吗？</strong> 不是，ReentrantLock、数据库锁、分布式锁混用且顺序不一致都可能死锁。</li><li><strong>findDeadlockedThreads 和 findMonitorDeadlockedThreads 区别？</strong> 前者检测对象监视器和可拥有同步器两类死锁，后者只检测对象监视器。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只背四个条件，说不出工程上「怎么破坏」的具体手段。</li><li>以为死锁只发生在两个线程之间——多个线程形成环也可以。</li><li>排查时只看 CPU 占用；死锁线程通常是 BLOCKED、CPU 不高，要看线程栈里的锁等待关系。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '什么是死锁？如何避免和排查死锁？- 卡码笔记', url: 'https://notes.kamacoder.com/java/deadlock_avoid_troubleshoot.html', note: '公开题集，含四条件、避免方法与 jstack 排查' },
+      { title: '美团面试：如何检测和避免线程死锁？- JavaGuide', url: 'http://mp.weixin.qq.com/s?__biz=Mzg2OTA0Njk0OA==&mid=2247543022&idx=1&sn=22d7f9be4f68ffd1fee87accde6259be', note: '公开面经，明确美团面试真题' }
+    ],
+    refs: [
+      { title: 'Deadlock (The Java Tutorials) - Oracle', url: 'https://docs.oracle.com/javase/tutorial/essential/concurrency/deadlock.html', supports: '官方对死锁的定义：两个或多个线程互相永久阻塞等待' },
+      { title: 'ThreadMXBean (Java Platform SE 8) - Oracle', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/management/ThreadMXBean.html', supports: 'findDeadlockedThreads 检测监视器与可拥有同步器构成的死锁环；findMonitorDeadlockedThreads 只检测监视器死锁' }
+    ]
   }
 ];
