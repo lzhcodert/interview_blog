@@ -5,12 +5,13 @@
 ## 项目事实
 
 - **最终目录**：`D:\blog\最新面试专题博客`（用户 2026-12-01 指定；后续修改优先用此绝对路径）。
-- **4 个文件**：`index.html`（结构）、`styles.css`（样式 + 深浅主题）、`posts.js`（题库数据）、`app.js`（交互）。
+- **4 个站点文件**：`index.html`（结构）、`styles.css`（样式 + 深浅主题）、`posts.js`（题库数据）、`app.js`（交互）。另有 `.github/workflows/deploy-pages.yml`（Pages 部署工作流）。
+- **线上地址**：`https://lzhcodert.github.io/interview_blog/`。部署由 GitHub Actions 工作流完成，Push 到 `main` 自动重建；不需要手动改 Pages 设置。
 - **预览方式**：直接用浏览器打开 `index.html`，或起任意静态服务器；不需要 `npm install`。
 - **主题**：`<html data-theme="light|dark">`，选择存 `localStorage['interview-blog-theme']`，顶栏图标或 `T` 键切换；默认浅色，样式表前内联脚本先写 `data-theme` 防止闪白。
 - **掌握度**：`localStorage['interview-blog-mastered-v1']`，详情页「标记为已掌握」切换；首页「只看未掌握」过滤。
 - **排序**：首页按 `date + time` 降序分组；**同一天写多题必须填 `time`（HH:mm）**，否则排序不可控。
-- **当前分类**（10 个）：Java / 并发 / JVM / 数据库 / 缓存 / 网络 / 操作系统 / 算法 / 系统设计 / 行为面。新增分类前先问用户，避免把列表切碎。
+- **当前分类**（11 个）：Java / 并发 / JVM / 数据库 / 缓存 / 网络 / 操作系统 / 算法 / 系统设计 / 行为面 / 集合。新增分类前先问用户，避免把列表切碎。
 - **来源边界**：这套 UI 只参考了旧博客原型的视觉语言，**禁止搬运旧博客的文章或文案**。
 
 ## 动笔前的硬流程
