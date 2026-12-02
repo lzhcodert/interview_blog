@@ -1489,5 +1489,633 @@ window.INTERVIEW_POSTS = [
       { title: 'jmap - Oracle Java SE 8 Tools Reference', url: 'https://docs.oracle.com/javase/8/docs/technotes/tools/unix/jmap.html', supports: 'dump 的 format=b/file/live 参数；工具为 experimental and unsupported' },
       { title: 'jstat - Oracle Java SE 8 Tools Reference', url: 'https://docs.oracle.com/javase/8/docs/technotes/tools/unix/jstat.html', supports: '-gcutil 的 O/YGC/FGC/FGCT 列含义' }
     ]
+  },
+  {
+    id: 'java-oop-three-features',
+    title: '面向对象三大特性是什么？多态的前提和实现原理？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:25',
+    read: 5,
+    hot: true,
+    tags: ['面向对象', '封装', '继承', '多态'],
+    summary: '封装隐藏实现、继承复用并扩展、多态让同一调用按对象实际类型执行；多态三前提是继承/实现、重写、父类引用指向子类对象。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>封装</strong>是把数据和操作数据的方法绑定、属性私有化并只暴露公共方法；<strong>继承</strong>是子类复用并扩展父类；<strong>多态</strong>是同一行为在不同对象上有不同表现。多态的前提有三条：继承或实现、子类重写、父类引用指向子类对象。底层靠<strong>动态绑定</strong>：JVM 按变量所指对象的实际类型调用方法，而不是按变量声明类型。</p>' },
+      { h: '为什么这么设计', html: '<p>官方教程的原话是：JVM calls the appropriate method for the object that is referred to in each variable. It does not call the method that is defined by the variable\'s type，这叫 virtual method invocation。所以 <code>Animal a = new Dog(); a.sound();</code> 执行的是 Dog 的实现。封装让调用方不依赖实现细节，继承复用共同代码，多态让新增子类时调用方代码不用改——这是开闭思想在语言层面的落地。</p>' },
+      { h: '场景与取舍', html: '<ul><li>多个类有共同状态和方法、且是「is-a」关系 → 继承或抽象类；</li><li>不相关类要有同一能力、需要多实现 → 接口；</li><li>只是想复用代码而非表达类型关系 → 优先组合，避免继承带来的强耦合和封装破坏。</li></ul><p>Java 类只支持单继承，多实现用接口补齐；这是语言设计上避免菱形继承歧义的选择。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>多态有哪两种？</strong> 重载是编译期多态（静态分派），重写是运行期多态（动态分派）。</li><li><strong>向上/向下转型？</strong> 向上转型自动发生；向下转型要强转，先用 <code>instanceof</code> 判断，否则 <code>ClassCastException</code>。</li><li><strong>属性有多态吗？</strong> 没有，字段按声明类型访问，只有实例方法参与动态分派。</li></ul>' },
+      { h: '易错点', html: '<p><code>private</code>、<code>static</code>、<code>final</code> 方法不参与重写；构造方法是给对象初始化的，也不能被重写。把「重载」说成多态的全部，是常见扣分点。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 面向对象基础面试题整理', url: 'https://devpress.csdn.net/v1/article/detail/160113974', note: '三大特性、重载重写、多态前提逐条列出' },
+      { title: 'Java 经典面试题（腾讯云）', url: 'https://cloud.tencent.com/developer/article/1746107', note: '面向对象特性与覆盖/重载题' },
+      { title: 'Java 基础面试背诵版（阿里云）', url: 'https://developer.aliyun.com/article/1735365', note: '含多态底层实现原理追问' }
+    ],
+    refs: [
+      { title: 'Polymorphism - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/IandI/polymorphism.html', supports: 'JVM 按变量所指对象实际类型调用方法（virtual method invocation）' },
+      { title: 'Overriding and Hiding Methods - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/IandI/override.html', supports: '重写规则、静态方法是隐藏不是重写' }
+    ]
+  },
+  {
+    id: 'java-overload-vs-override',
+    title: '重载（Overload）和重写（Override）有什么区别？能否按返回值区分重载？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:26',
+    read: 5,
+    hot: true,
+    tags: ['重载', '重写', '方法签名'],
+    summary: '重载发生在同一个类、参数列表不同、编译期决定；重写发生在父子类、签名相同、运行期按对象实际类型决定。返回值不参与方法签名，不能用来区分重载。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>重载</strong>：同一个类中方法名相同、参数列表不同，编译期就能确定调哪个；<strong>重写</strong>：子类重新实现父类方法，方法名和参数完全相同，运行期按对象实际类型决定。官方定义的方法签名只有<strong>方法名 + 参数类型</strong>，<strong>不包含返回值</strong>，所以不能只靠返回值不同来重载。</p>' },
+      { h: '展开对比', html: '<ul><li>发生位置：重载在同类（或子类重载继承来的方法）；重写在父子类/接口实现之间。</li><li>参数：重载必须不同（个数、类型、顺序）；重写必须完全相同。</li><li>返回值：重载无要求；重写要相同或为其子类型（协变返回）。</li><li>权限/异常：重写不能缩小访问权限，不能抛出更宽泛的受检异常；重载无此限制。</li><li>绑定时机：重载编译期，重写运行期。</li></ul><p>官方教程明确：The compiler does not consider return type when differentiating methods，所以 <code>int f(int a)</code> 和 <code>String f(int a)</code> 不能共存。</p>' },
+      { h: '场景与取舍', html: '<p>重载适合「同一动作、不同入参」，如 <code>draw(String)</code> / <code>draw(int)</code>；重写适合「同一契约、不同实现」，如不同子类各自的 <code>draw()</code>。官方也提醒重载应克制使用，参数列表太接近会损害可读性。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>静态方法能重写吗？</strong> 不能。子类同名静态方法只是<strong>隐藏</strong>父类静态方法，调用哪个由引用所在的类决定。</li><li><strong>加 @Override 有什么用？</strong> 让编译器检查是否真的重写了父类/接口方法，写错签名直接编译报错。</li><li><strong>构造方法能重写吗？</strong> 不能，构造方法名必须与类名相同，不能被继承。</li></ul>' },
+      { h: '易错点', html: '<p>把「子类重载了父类方法」说成重写是最常见的错。官方教程原话：such overloaded methods neither hide nor override the superclass instance methods——它们只是子类自己的新方法。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 经典面试题（腾讯云）', url: 'https://cloud.tencent.com/developer/article/1746107', note: '覆盖与重载的区别、返回值能否构成重载' },
+      { title: 'Java 基础面试题大总结(2)（阿里云）', url: 'https://developer.aliyun.com/article/929213', note: '重载/重写规则与返回值陷阱' },
+      { title: 'Java 最全八股文速通（GitCode）', url: 'https://gitcode.csdn.net/69c4d28c0a2f6a37c59abd84.html', note: '必背对比表' }
+    ],
+    refs: [
+      { title: 'Defining Methods - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/javaOO/methods.html', supports: '方法签名 = 名字 + 参数类型；编译器不考虑返回值，因此不能按返回值重载' },
+      { title: 'Overriding and Hiding Methods - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/IandI/override.html', supports: '重写规则、协变返回、访问权限、@Override、静态方法是隐藏' }
+    ]
+  },
+  {
+    id: 'java-abstract-class-vs-interface',
+    title: '抽象类和接口有什么区别？什么时候用哪个？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:27',
+    read: 6,
+    hot: true,
+    tags: ['抽象类', '接口', '设计'],
+    summary: '抽象类表达 is-a、复用共同状态与代码、只能单继承；接口表达 can-do、定义行为契约、可以多实现。Java 8 起接口还能用 default 方法在不破坏老实现的前提下演进。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>抽象类</strong>：不能被实例化，可以有非 static/final 的字段、具体方法和抽象方法，子类只能继承一个。表达「是什么」，用于代码复用。<strong>接口</strong>：字段隐式是 <code>public static final</code>，方法默认 public，Java 8 起可有 default/static 方法；类可以实现多个。表达「能做什么」，用于定义规范。选哪种：有共同状态和代码复用选抽象类；不相关类要有同一行为、需要多实现选接口。</p>' },
+      { h: '为什么这么设计', html: '<p>官方教程给出的选用标准是：想在紧密相关的类之间共享代码、需要非 public 的成员或非静态非 final 字段 → 抽象类；想让不相关的类实现同一行为、只想规定行为不关心实现、想利用多继承的类型能力 → 接口。JDK 里 <code>HashMap</code> 既实现多个接口，又继承抽象类 <code>AbstractMap</code>，就是两种手段并用。</p>' },
+      { h: '场景与取舍', html: '<ul><li>模板方法、骨架实现（如 <code>AbstractMap</code>）→ 抽象类。</li><li>跨体系能力（<code>Comparable</code>、<code>Cloneable</code>）→ 接口。</li><li>接口升级且不想改所有实现类 → Java 8 的 default 方法，它保证二进制兼容。</li></ul><p>注意 interface 多实现只多继承「类型」，并不会获得多份状态实现。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>接口能有普通方法吗？</strong> Java 8 起可以，用 <code>default</code> 修饰；接口里的 default 方法隐式 public。</li><li><strong>两个接口有同名 default 方法怎么办？</strong> 实现类必须显式重写来消歧，可以用 <code>接口名.super.方法()</code> 调用指定实现。</li><li><strong>抽象类能有静态方法吗？</strong> 能，用类名调用。</li></ul>' },
+      { h: '易错点', html: '<p>别背「接口里全是抽象方法」——那是 Java 7 及以前的说法。也别说「接口不能有实现」——default 方法就是实现。答题时先加版本限定，再展开差异。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 面试八股文宝典之基础篇（腾讯云）', url: 'https://cloud.tencent.com/developer/article/2224167', note: '接口与抽象类对比、设计目的差异' },
+      { title: 'Java 基础面试背诵版（阿里云）', url: 'https://developer.aliyun.com/article/1735365', note: '必背对比表与何时用谁' },
+      { title: 'Java 高频考点（牛客博客）', url: 'https://blog.nowcoder.net/n/afcc46ffee82478dbcc1613b66327c72', note: '同题出现' }
+    ],
+    refs: [
+      { title: 'Abstract Methods and Classes - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/IandI/abstract.html', supports: '抽象类不可实例化、字段与方法规则、抽象类 vs 接口的选用标准' },
+      { title: 'Default Methods - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/IandI/defaultmethods.html', supports: 'default 方法为接口新增功能并保证二进制兼容' }
+    ]
+  },
+  {
+    id: 'java-final-finally-finalize',
+    title: 'final、finally、finalize 有什么区别？final 修饰类、方法、变量分别是什么含义？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:28',
+    read: 5,
+    hot: true,
+    tags: ['final', 'finally', 'finalize'],
+    summary: '三者的相似只是拼写：final 是限制不可变的关键字，finally 是异常处理的清理块，finalize 是已废弃的 GC 回调。',
+    sections: [
+      { h: '30 秒速答', html: '<p><code>final</code> 是关键字：修饰变量表示赋值后不能重新赋值，修饰方法表示不能被重写，修饰类表示不能被继承。<code>finally</code> 是 try 语句的清理块，try 退出时总会执行（JVM 直接退出除外）。<code>finalize</code> 是 Object 的方法，GC 判定对象不可达时可能回调，<strong>Java 9 起已废弃</strong>。三者没有逻辑关系。</p>' },
+      { h: '展开', html: '<p>final 修饰引用类型时，是<strong>引用不可变、对象内容可变</strong>：<code>final List&lt;String&gt; l = new ArrayList&lt;&gt;();</code> 不能再让 l 指向别的 List，但可以 <code>l.add()</code>。<code>static final</code> 组合用来定义常量；若基本类型或字符串的值在编译期已知，编译器会做常量折叠。</p><p>JDK 17 的 Object Javadoc 对 finalize 的废弃理由写得很直白：the finalization mechanism is inherently problematic——可能带来性能问题、死锁、挂起、资源泄漏，且调用时机没有保证。替代方案是 try-with-resources、<code>Cleaner</code> 与 <code>PhantomReference</code>。</p>' },
+      { h: '场景与取舍', html: '<ul><li>定义不可变配置、常量 → <code>static final</code>；</li><li>禁止类被继承（如不可变值类）→ <code>final class</code>；</li><li>释放流、连接、锁 → <code>finally</code> 或更推荐的 try-with-resources；</li><li>清理堆外资源 → 显式 close + <code>Cleaner</code>，不要依赖 finalize。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>final 变量一定在声明时赋值吗？</strong> 不一定，空白 final 可以在构造器或初始化块中赋值，但必须保证使用前已赋值。</li><li><strong>final 对象一定不可变吗？</strong> 不是，只有引用不可变；对象字段仍可改。</li><li><strong>finally 一定执行吗？</strong> 官方教程：try/catch 执行期间 JVM 退出时不执行。</li></ul>' },
+      { h: '易错点', html: '<p>把 finalize 说成「Java 的析构函数」是典型错误：它的调用时机不确定，甚至可能永不调用。资源释放必须显式进行。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 关键字深度解析：static、final、volatile', url: 'https://blog.csdn.net/weixin_42638178/article/details/165014963', note: 'final/finally/finalize 面试三连问' },
+      { title: 'Java 核心关键字：final、static、volatile、synchronized、transient（阿里云）', url: 'https://developer.aliyun.com/article/1719635', note: 'final 修饰类/方法/变量与并发语义' }
+    ],
+    refs: [
+      { title: 'Understanding Class Members - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/javaOO/classvars.html', supports: 'final 表示字段值不可变、static final 定义常量、编译期常量折叠' },
+      { title: 'JLS 8 §4.12.4 final Variables / §8.1.1.2 final Classes', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.12.4', supports: 'final 变量的单次赋值约束与 final 类不可继承' },
+      { title: 'Object (Java SE 17 JDK 17) - finalize()', url: 'https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html', supports: 'finalize 自 Java 9 标记 @Deprecated 及废弃理由' },
+      { title: 'The finally Block - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/essential/exceptions/finally.html', supports: 'finally 在 try 退出时执行，JVM 退出时可能不执行' }
+    ]
+  },
+  {
+    id: 'java-static-keyword',
+    title: 'static 关键字有什么用？静态方法能访问非静态成员吗？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:29',
+    read: 5,
+    hot: false,
+    tags: ['static', '类变量', '类方法'],
+    summary: 'static 让成员属于类而非对象：所有实例共享一份静态变量，静态方法不依赖实例，因此不能直接访问实例成员或使用 this。',
+    sections: [
+      { h: '30 秒速答', html: '<p><code>static</code> 修饰的字段/方法属于<strong>类</strong>而不是某个对象：静态变量在内存中只有一份，所有实例共享；静态方法用类名调用。<strong>静态方法不能直接访问实例变量或实例方法，也不能用 this</strong>，因为调用时可能还没有实例——必须通过对象引用访问。static 还用于定义常量：<code>static final double PI = 3.14;</code>。</p>' },
+      { h: '展开', html: '<p>官方教程给了四条组合规则：实例方法可直接访问实例变量/方法和类变量/类方法；类方法可直接访问类变量/类方法，<strong>不能</strong>直接访问实例变量或实例方法。教程还说明，虽然可以用对象引用写 <code>myBike.numberOfBicycles</code>，但不推荐，因为看不出它是类变量。</p>' },
+      { h: '场景与取舍', html: '<p>工具方法（<code>Math.max</code>）、计数器、全局配置适合静态；但静态变量是共享可变状态，多线程下要自己保证线程安全。不要为了「调用方便」把依赖实例状态的方法改成 static，那会破坏可测试性。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>静态方法能重写吗？</strong> 不能。子类同名静态方法只是隐藏，调用版本由引用类型决定。</li><li><strong>静态代码块何时执行？</strong> 随类的初始化执行，常用于初始化静态资源。</li><li><strong>static 内部类和非静态内部类区别？</strong> 非静态内部类持有外部类实例的引用，静态内部类不持有。</li></ul>' },
+      { h: '易错点', html: '<p>编译期常量若值在编译期已知，会被直接内联到调用方；因此常量值变化后，使用它的类需要重新编译才能看到新值。这是官方教程明确指出的。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 面向对象基础面试题整理', url: 'https://devpress.csdn.net/v1/article/detail/160113974', note: '静态变量 vs 实例变量' },
+      { title: 'Java 核心关键字：final、static 等（阿里云）', url: 'https://developer.aliyun.com/article/1719635', note: 'static 类级共享与面试高频点' },
+      { title: '这些年背过的面试题——Java基础篇（腾讯新闻）', url: 'https://news.qq.com/rain/a/20240428A012XA00', note: 'static 与 final 基础题' }
+    ],
+    refs: [
+      { title: 'Understanding Class Members - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/javaOO/classvars.html', supports: '静态变量类级共享、类方法不能直接访问实例成员、static final 常量与编译期内联' },
+      { title: 'Overriding and Hiding Methods - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/IandI/override.html', supports: '静态方法是隐藏而非重写' }
+    ]
+  },
+  {
+    id: 'java-pass-by-value',
+    title: 'Java 是值传递还是引用传递？为什么对象传进去能改属性？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:30',
+    read: 6,
+    hot: true,
+    tags: ['值传递', '参数传递', '引用类型'],
+    summary: 'Java 只有值传递。基本类型传的是数值副本，引用类型传的是引用副本；所以能改对象字段，但不能让调用方的引用改指向新对象。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>Java 只有值传递，没有引用传递。</strong>基本类型传的是值的副本；对象/数组传的是「引用（地址）的副本」。因此方法内可以修改对象字段——因为副本和实参指向同一个对象；但把形参重新赋值为新对象，不会影响调用方的引用。</p>' },
+      { h: '为什么对象属性能被改', html: '<p>官方教程在 Passing Reference Data Type Arguments 里写得非常清楚：引用类型也是 by value，方法返回后传入的引用仍指向原对象；但对象字段可以在方法里被修改。例子里 <code>moveCircle</code> 先改 <code>circle</code> 的 x/y（调用方看得见），再执行 <code>circle = new Circle(0,0)</code>（只改了副本，调用方看不见）。JLS 也说明：两个变量持有同一对象的引用时，通过其中一个修改对象状态，可以通过另一个观察到。</p>' },
+      { h: '场景与取舍', html: '<p>想让调用方看到修改后的基本类型值 → 用返回值、数组/容器或原子类包装；想让调用方看到对象状态变化 → 直接改对象字段，但要注意副作用和线程安全。不可变对象（String、包装类）传进去「改不了」，是因为对象本身不可变，不是因为传递机制不同。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>方法内把引用指向新对象，外部会变吗？</strong> 不会，这正是值传递的证据。</li><li><strong>交出对象引用安全吗？</strong> 不安全，调用方拿到同一对象就能改它；不希望被改就传不可变对象或防御性拷贝。</li><li><strong>String 传进去拼接为什么无效？</strong> String 不可变，拼接产生新对象并让形参改指向，原引用不变。</li></ul>' },
+      { h: '易错点', html: '<p>「基本类型值传递、引用类型引用传递」是标准错误答案。正确的说法是：两者都是值传递，只是值的种类不同（数值 / 引用）。</p>' }
+    ],
+    sourceHints: [
+      { title: '一文搞懂 Java 值传递与引用传递的核心区别（腾讯云）', url: 'https://cloud.tencent.com/developer/article/2611132', note: '经典面试陷阱题' },
+      { title: '值传递 OR 引用传递？大部分人都答错了（腾讯云）', url: 'https://cloud.tencent.com.cn/developer/article/2449375', note: '明确指出常见错误答案' },
+      { title: '面试再问值传递与引用传递（CSDN Java技术栈）', url: 'https://javastack.blog.csdn.net/article/details/106068337', note: '含 String/数组等陷阱' }
+    ],
+    refs: [
+      { title: 'Passing Information to a Method or a Constructor - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/javaOO/arguments.html', supports: '基本类型与引用类型都是 by value；对象字段可改、引用重新赋值不影响调用方' },
+      { title: 'JLS 8 §4.3.1 Objects', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.3.1', supports: '多个引用指向同一对象时，经一个引用修改状态可被另一个观察到' }
+    ]
+  },
+  {
+    id: 'java-equals-vs-double-eq',
+    title: '== 和 equals() 有什么区别？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:31',
+    read: 4,
+    hot: true,
+    tags: ['equals', '==', '对象相等'],
+    summary: '== 比较基本类型的值或引用类型的地址；equals() 是 Object 的方法，默认也是比地址，String、Integer 等重写后比较内容。',
+    sections: [
+      { h: '30 秒速答', html: '<p><code>==</code> 是运算符：两边是基本类型时比值，是引用类型时比地址（是不是同一个对象）。<code>equals()</code> 是 <code>Object</code> 的方法：Object 的默认实现等价于 <code>x == y</code>，但 <code>String</code>、<code>Integer</code> 等重写后比较的是内容。业务上判断内容相等一律用 <code>equals()</code>。</p>' },
+      { h: '展开', html: '<p>Object.equals 的 Javadoc 明确：Object 版本对非 null 引用 x、y，只有当 x 和 y 指向同一对象时才返回 true。重写后的 equals 必须满足自反、对称、传递、一致，且 <code>x.equals(null)</code> 为 false；同时一般必须重写 hashCode，以维持「相等对象必须有相等哈希码」的契约。</p>' },
+      { h: '场景与取舍', html: '<ul><li>判断两个引用是不是同一对象 → <code>==</code>；</li><li>判断字符串/数值内容是否相等 → <code>equals()</code>；</li><li>自己定义的类要做内容比较 → 重写 equals 和 hashCode。</li></ul><p>调用 <code>常量.equals(变量)</code> 可避免变量为 null 时 NPE；或使用 <code>Objects.equals(a, b)</code>。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么 String 不能用 == 比内容？</strong> String 是引用类型，== 比地址；只有常量池复用时地址才可能相同，运行时拼接出来的字符串地址不同。</li><li><strong>hashCode 相同意味着 equals 吗？</strong> 不意味着，哈希冲突允许不同对象哈希相同；反过来 equals 为 true 则哈希必须相同。</li></ul>' },
+      { h: '易错点', html: '<p>用 <code>==</code> 比较两个 <code>new String("a")</code> 会得到 false，用 equals 得到 true——这是最经典的现场翻车点。</p>' }
+    ],
+    sourceHints: [
+      { title: '【最新】java面试题-基础篇（腾讯云）', url: 'https://cloud.tencent.com.cn/developer/article/2539041', note: '== 与 equals 区别逐字稿' },
+      { title: 'Java 核心高频考点（CSDN）', url: 'https://blog.csdn.net/lixiongliang/article/details/160088927', note: '基础必问题' },
+      { title: 'Java 最全八股文速通（GitCode）', url: 'https://gitcode.csdn.net/69c4d28c0a2f6a37c59abd84.html', note: '== vs equals 对比表' }
+    ],
+    refs: [
+      { title: 'Object (Java Platform SE 8) - equals/hashCode', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/Object.html', supports: 'Object.equals 默认等价于 x == y；equals 五大契约；重写 equals 时必须重写 hashCode' },
+      { title: 'JLS 8 §4.3.1 Objects', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.3.1', supports: '引用相等运算符 == 与对象状态共享语义' }
+    ]
+  },
+  {
+    id: 'java-object-methods-and-copy',
+    title: 'Object 类有哪些常用方法？clone() 是浅拷贝还是深拷贝？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:32',
+    read: 6,
+    hot: false,
+    tags: ['Object', 'clone', '深浅拷贝'],
+    summary: 'Object 提供 getClass、hashCode、equals、clone、toString、wait/notify/notifyAll、finalize；JDK 的 clone() 默认是浅拷贝，深拷贝要自己复制引用字段。',
+    sections: [
+      { h: '30 秒速答', html: '<p>常用方法：<code>getClass()</code>、<code>hashCode()</code>、<code>equals()</code>、<code>clone()</code>、<code>toString()</code>、<code>wait()</code>/<code>notify()</code>/<code>notifyAll()</code>、<code>finalize()</code>。JLS 对 Object 方法的归纳里也包含这些。<strong>Object.clone() 是浅拷贝</strong>：它逐字段复制，引用字段复制的是引用，不复制引用指向的对象。</p>' },
+      { h: '展开', html: '<p>JDK 17 的 Object Javadoc 写得很明白：clone 用字段内容逐字段初始化新对象，as if by assignment; the contents of the fields are not themselves cloned，因此 performs a "shallow copy", not a "deep copy"。想要深拷贝，必须重写 clone：先 <code>super.clone()</code>，再把内部可变对象也复制一份并替换引用。不实现 <code>Cloneable</code> 时调用 <code>clone()</code> 会抛 <code>CloneNotSupportedException</code>。</p>' },
+      { h: '场景与取舍', html: '<ul><li>需要独立副本、对象内部全是不可变字段 → 默认 clone 就够；</li><li>内部有可变对象/集合 → 必须深拷贝，或改用复制构造器、序列化、JSON 往返；</li><li>释放资源 → 实现 <code>AutoCloseable</code>，别依赖 finalize（Java 9 起已废弃）。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>toString 默认输出什么？</strong> <code>类名@hashCode 的十六进制</code>，官方建议所有子类重写。</li><li><strong>wait/notify 为什么在 Object 里？</strong> 因为锁属于对象监视器，不在 Thread 里。</li><li><strong>finalize 还能用吗？</strong> 不能依赖，Java 9 起废弃且调用时机不确定。</li></ul>' },
+      { h: '易错点', html: '<p>说「clone 是深拷贝」是错的；另外 Object 本身没有实现 Cloneable，直接对 Object 调 clone 会在运行时抛异常。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 最全八股文速通（GitCode）', url: 'https://gitcode.csdn.net/69c4d28c0a2f6a37c59abd84.html', note: 'Object 类常见方法清单' },
+      { title: 'Java 面试核心合集：BigDecimal、缓存池、多态、反射全解析', url: 'https://devpress.csdn.net/awstech/6a46552e10ee7a33f2864a0a.html', note: '深拷贝浅拷贝追问' },
+      { title: 'Java 岗面试真题汇总（编程宝典）', url: 'https://www.bianchengbaodian.com/zh-Hant/article/2fa3e41f85ad61c37c5d28ca90c0658f.html', note: '深浅拷贝列为高频题' }
+    ],
+    refs: [
+      { title: 'JLS 8 §4.3.2 The Class Object', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.3.2', supports: 'Object 方法清单及各自用途' },
+      { title: 'Object (Java SE 17 & JDK 17) - clone()', url: 'https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html', supports: 'clone 默认是浅拷贝、需实现 Cloneable、finalize 自 Java 9 废弃' },
+      { title: 'Object (Java Platform SE 8) - toString()', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/Object.html', supports: 'toString 默认格式为 类名@哈希码十六进制' }
+    ]
+  },
+  {
+    id: 'java-string-builders',
+    title: 'String、StringBuilder、StringBuffer 有什么区别？怎么选型？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:33',
+    read: 5,
+    hot: true,
+    tags: ['String', 'StringBuilder', 'StringBuffer'],
+    summary: 'String 不可变；StringBuilder 可变且不加锁，单线程拼接首选；StringBuffer 可变且方法必要处同步，多线程共享缓冲区时用。',
+    sections: [
+      { h: '30 秒速答', html: '<p><code>String</code> 不可变，每次拼接都产生新对象；<code>StringBuilder</code> 可变、<strong>不保证同步</strong>，单线程大量拼接首选；<code>StringBuffer</code> 可变、方法在必要处同步，多线程共享同一个缓冲区时用。官方 Javadoc 还说明：字符串拼接 <code>+</code> 在底层就是通过 StringBuilder/StringBuffer 的 append 实现的。</p>' },
+      { h: '展开', html: '<p>StringBuilder 的类描述是 a mutable sequence of characters… with no guarantee of synchronization，定位单线程下替代 StringBuffer。StringBuffer 的描述是 a thread-safe, mutable sequence of characters，方法在必要处 synchronized，保证每个实例上的操作按各线程调用的串行顺序发生。</p>' },
+      { h: '场景与取舍', html: '<ul><li>字符串常量、少量拼接 → String；</li><li>循环里拼接、SQL 拼装 → StringBuilder，最好预估容量减少扩容；</li><li>多线程共享同一个可变缓冲区 → StringBuffer；但更常见的是各线程各自持有 StringBuilder。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么循环里别用 +？</strong> 虽然编译器会用 StringBuilder 优化，但每次循环体都可能新建 StringBuilder 并 toString，产生大量临时对象；显式用一个 StringBuilder 更稳。</li><li><strong>String 线程安全吗？</strong> 不可变对象天然线程安全，但 <code>s = s + "x"</code> 改的是引用指向，仍需自己保证可见性。</li></ul>' },
+      { h: '易错点', html: '<p>别把「StringBuffer 每个方法都无条件 synchronized」当成规范原话，官方措辞是 synchronized where necessary。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 字符串三剑客（腾讯云）', url: 'https://cloud.tencent.com/developer/article/2615463', note: '三者对比与选型' },
+      { title: '面试鸭：String、StringBuffer、StringBuilder 区别', url: 'https://www.mianshiya.com/history/1998279050262523905/question/1780933294519513089', note: '高频第 423 题' },
+      { title: 'String 全套高频面试题（CSDN DevPress）', url: 'https://devpress.csdn.net/awstech/6a46543510ee7a33f28647b1.html', note: '三剑客对比表' }
+    ],
+    refs: [
+      { title: 'String (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/String.html', supports: 'String 不可变且可共享；+ 拼接通过 StringBuilder/StringBuffer 的 append 实现' },
+      { title: 'StringBuilder (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/StringBuilder.html', supports: '可变字符序列、不保证同步、单线程替代 StringBuffer' },
+      { title: 'StringBuffer (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/StringBuffer.html', supports: '线程安全可变字符序列、方法在必要处同步' }
+    ]
+  },
+  {
+    id: 'java-string-immutable',
+    title: 'String 为什么不可变？不可变有什么好处？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:34',
+    read: 5,
+    hot: true,
+    tags: ['String', '不可变', '常量池'],
+    summary: 'String 的值创建后不能改变。不可变让字符串常量池可以共享同一实例、让哈希值稳定适合做 Map key，也让对象天然线程安全。',
+    sections: [
+      { h: '30 秒速答', html: '<p>官方定义：Strings are constant; their values cannot be changed after they are created. Because String objects are immutable they can be shared。好处有三：常量池能复用同一份内容、哈希值稳定适合当 HashMap 的 key、对象天然线程安全。底层用私有 final 数组且不暴露修改方法，是实现层面的做法。</p>' },
+      { h: '为什么这么设计', html: '<p>如果字符串可变，多个引用共享同一实例时，一处修改会波及所有引用，常量池和哈希缓存都会失效。不可变把「共享」变得安全，这是字符串能被大量用作 key、参数、配置项的前提。所谓「修改字符串」其实是新建对象并让引用改指向。</p>' },
+      { h: '场景与取舍', html: '<p>需要频繁修改内容就用 StringBuilder/StringBuffer，别用 String 在循环里反复拼接；需要大量重复字符串且关注内存时，可以考虑 <code>intern()</code>，但要了解它对常量池的影响。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>final 数组还能改内容吗？</strong> 能，final 只保证引用不改指向；String 的不可变靠 private final 数组 + 不暴露修改方法共同保证。</li><li><strong>反射能改 String 吗？</strong> 理论上可以改内部数组，这是反射破坏封装的例子，不要在生产代码里做。</li><li><strong>String 能被继承吗？</strong> 不能，String 是 final 类。</li></ul>' },
+      { h: '易错点', html: '<p>「String 不可变所以 <code>s += "a"</code> 修改了原对象」是错的：原对象没变，只是 s 指向了新对象。</p>' }
+    ],
+    sourceHints: [
+      { title: 'String 全套高频面试题（CSDN DevPress）', url: 'https://devpress.csdn.net/awstech/6a46543510ee7a33f28647b1.html', note: 'String 不可变原因与好处' },
+      { title: '面试鸭：String 三剑客区别', url: 'https://www.mianshiya.com/history/1998279050262523905/question/1780933294519513089', note: '含不可变设计原因追问' },
+      { title: 'Java 字符串处理（阿里云）', url: 'https://developer.aliyun.com/article/1678922', note: '面试高频问题：String 为什么不可变' }
+    ],
+    refs: [
+      { title: 'String (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/String.html', supports: 'String 不可变、可共享、拼接实现' },
+      { title: 'JLS 8 §3.10.5 String Literals / §4.3.3', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-3.html#jls-3.10.5', supports: 'String 对象的值恒定、字面量 interned' }
+    ]
+  },
+  {
+    id: 'java-string-pool-intern',
+    title: '字符串常量池是什么？intern() 有什么用？JDK 7 之后常量池放在哪？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:35',
+    read: 6,
+    hot: false,
+    tags: ['常量池', 'intern', 'String'],
+    summary: '字面量和常量表达式产生的字符串会被 intern，共享同一实例；intern() 能把运行期字符串纳入池。JDK 7 起 HotSpot 把 interned 字符串从永久代移到堆。',
+    sections: [
+      { h: '30 秒速答', html: '<p>字符串常量池是给字符串字面量用的共享存储。<strong>JLS 规定：字面量总是指向同一个 String 实例</strong>，因为字面量和常量表达式的结果会被 intern。运行期拼接出来的字符串是新对象，调用 <code>intern()</code> 后可得到池中内容相同的那个实例。JDK 7 起 HotSpot 把 interned 字符串从永久代移到普通 Java 堆。</p>' },
+      { h: '展开', html: '<p>JLS 3.10.5 的例子给出结论：<code>"Hel"+"lo"</code> 是常量表达式，编译期就算好、与字面量同一实例；<code>"Hel"+lo</code>（lo 是变量）运行期生成新对象，与字面量 <code>==</code> 为 false；对结果调用 <code>intern()</code> 后又变回 true。JDK 7 的官方变更说明：interned strings are no longer allocated in the permanent generation… instead allocated in the main part of the Java heap。</p>' },
+      { h: '场景与取舍', html: '<p>大量重复且内容稳定的字符串（如从 IO 读入的枚举值、城市名）可考虑 intern 省内存；但池中的字符串会长期存活，滥用反而增加 GC 压力和实现差异。日常代码优先用 equals 比内容，不要依赖 == 和池的行为。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>new String("abc") 创建几个对象？</strong> 常量池没有 "abc" 时，字面量入池一个、new 在堆上新建一个；池中已有时通常只新建一个。</li><li><strong>运行时拼接的字符串等于字面量吗？</strong> 内容 equals 为 true，== 为 false，除非 intern。</li></ul>' },
+      { h: '易错点', html: '<p>「常量池在方法区/永久代」是 JDK 6 及以前的说法；JDK 7 起 HotSpot 已移到堆，JDK 8 永久代被元空间取代。答题要带版本。</p>' }
+    ],
+    sourceHints: [
+      { title: 'String 全套高频面试题（CSDN DevPress）', url: 'https://devpress.csdn.net/awstech/6a46543510ee7a33f28647b1.html', note: '常量池工作原理与 intern 作用' },
+      { title: '面试鸭：String 三剑客', url: 'https://www.mianshiya.com/history/1998279050262523905/question/1780933294519513089', note: '常量池与 String 不可变' },
+      { title: 'Java 字符串处理（阿里云）', url: 'https://developer.aliyun.com/article/1678922', note: '常量池复用作为选型理由' }
+    ],
+    refs: [
+      { title: 'JLS 8 §3.10.5 String Literals', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-3.html#jls-3.10.5', supports: '字面量 interned、共享同一实例、运行期拼接是新对象、intern 结果' },
+      { title: 'Java Virtual Machine Enhancements in JDK 7', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/vm/enhancements-7.html', supports: 'JDK 7 起 interned 字符串从永久代移到主堆' }
+    ]
+  },
+  {
+    id: 'java-wrapper-cache',
+    title: '基本类型和包装类有什么区别？自动装箱/拆箱底层是什么？Integer 缓存池为什么是 -128~127？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:36',
+    read: 6,
+    hot: true,
+    tags: ['包装类', '装箱', 'Integer 缓存'],
+    summary: '基本类型存值、包装类是对象；装箱走 valueOf、拆箱走 xxxValue()。Integer.valueOf 保证缓存 -128~127，范围外可能新建对象，因此包装类比值一律用 equals。',
+    sections: [
+      { h: '30 秒速答', html: '<p>基本类型直接存值、不能为 null；包装类是引用类型、可以为 null，能放进集合。自动装箱由编译器改写成 <code>Integer.valueOf(x)</code>，拆箱改写成 <code>x.intValue()</code>。<code>valueOf</code> 的 Javadoc 保证缓存 -128~127（含端点），<strong>范围外「可能」也缓存</strong>，所以不能靠 == 比包装类的值。</p>' },
+      { h: '展开', html: '<p>官方原文：This method will always cache values in the range -128 to 127, inclusive, and may cache other values outside of this range。这正是 <code>Integer a=127,b=127; a==b</code> 为 true、<code>128</code> 时通常为 false 的原因。另外 <code>new Integer(127)</code> 不走缓存，永远是新对象。不要假设其他包装类的缓存行为与 Integer 相同，一律以各自 Javadoc 为准。</p>' },
+      { h: '场景与取舍', html: '<p>局部变量、循环计数用基本类型，开销小；POJO 字段、集合元素、需要表达「无值」时用包装类。拆箱遇到 null 会 NPE，尤其三元表达式里混用基本类型和包装类时会隐式拆箱——这是线上常见事故点。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么要有包装类？</strong> 泛型和集合不支持基本类型作为类型参数；包装类还能表达 null。</li><li><strong>parseInt 和 valueOf 区别？</strong> parseInt 返回 int，valueOf 返回 Integer 并可能走缓存。</li><li><strong>缓存范围能改吗？</strong> HotSpot 提供 JVM 参数扩展缓存上限，但这是实现细节，不是语言规范，不要当规范背。</li></ul>' },
+      { h: '易错点', html: '<p>「超出 127 一定是新对象」并不严谨，官方措辞是 may cache other values。答题时说「保证缓存 -128~127，范围外不保证复用」最安全。</p>' }
+    ],
+    sourceHints: [
+      { title: '基本类型、包装类与自动装箱的底层陷阱（腾讯云）', url: 'https://cloud.tencent.com.cn/developer/article/2615470', note: '缓存池与 == 陷阱' },
+      { title: '基本数据类型与包装类区别及缓存机制（CSDN DevPress）', url: 'https://devpress.csdn.net/v1/article/detail/158348717', note: '各包装类缓存范围与选型' },
+      { title: '包装类与自动装箱：Integer 缓存池的坑（阿里云）', url: 'https://developer.aliyun.com/article/1768677', note: 'null 拆箱与三元表达式隐式拆箱' }
+    ],
+    refs: [
+      { title: 'Integer (Java Platform SE 8) - valueOf(int)', url: 'https://docs.oracle.com/javase/8/docs/api/java/lang/Integer.html', supports: 'valueOf 保证缓存 -128~127、范围外可能缓存' },
+      { title: 'JLS 8 §4.3.1 Objects', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.3.1', supports: '装箱转换可隐式创建包装类对象' }
+    ]
+  },
+  {
+    id: 'java-jdk-jre-jvm',
+    title: 'JDK、JRE、JVM 有什么区别和联系？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:37',
+    read: 4,
+    hot: false,
+    tags: ['JDK', 'JRE', 'JVM'],
+    summary: 'JVM 执行字节码；JRE = JVM + 运行所需类库；JDK = JRE + 编译器等开发工具。三者是包含关系。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>JVM</strong> 是执行字节码的抽象计算机，跨平台的核心；<strong>JRE</strong> 提供运行 applet/应用所需的类库、JVM 和其他组件；<strong>JDK</strong> 包含 JRE 再加编译器、调试器等开发工具。关系：<code>JDK ⊃ JRE ⊃ JVM</code>。只运行程序装 JRE，开发和编译装 JDK。</p>' },
+      { h: '展开', html: '<p>Oracle 的 Java SE 8 Platform Overview 原文：The JRE provides the libraries, Java virtual machine, and other components necessary to run…；The JDK includes the JRE plus command-line development tools such as compilers and debuggers。Java 教程补充了编译链路：<code>.java</code> 经 javac 编译为 <code>.class</code>，里面是字节码而非本地机器码，由 java 启动器创建 JVM 实例来执行。</p>' },
+      { h: '场景与取舍', html: '<p>现代 JDK 发行版通常不再单独提供 JRE 安装包，但概念层次仍然成立。面试回答时先把三者关系讲清，再补「一次编译、到处运行」的本质：同一份字节码由各平台各自的 JVM 执行。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>跨平台的是源码还是字节码？</strong> 字节码。源码编译出的 .class 在各平台 JVM 上运行。</li><li><strong>JVM 只属于 Java 语言吗？</strong> 不是，JVM 运行的是字节码，其他语言（Kotlin、Scala）也能编译成字节码在 JVM 上跑。</li></ul>' },
+      { h: '易错点', html: '<p>别把 JRE 说成「只是 JVM」——官方定义里它还包括类库和运行所需组件；也别把 JDK 说成只多了 javac。</p>' }
+    ],
+    sourceHints: [
+      { title: '【最新】java面试题-基础篇（腾讯云）', url: 'https://cloud.tencent.com.cn/developer/article/2539041', note: 'JDK/JRE/JVM 区别逐字稿' },
+      { title: 'Java 核心高频考点（CSDN）', url: 'https://blog.csdn.net/lixiongliang/article/details/160088927', note: '三者包含关系' },
+      { title: 'Java Interview Questions（GitHub 面经题集）', url: 'https://github.com/Irish-Joseph/Interview_Cracker/blob/main/interview-prep/languages/java.md', note: '同名题出现' }
+    ],
+    refs: [
+      { title: 'Java SE 8 Platform Overview - JRE and JDK', url: 'https://docs.oracle.com/javase/8/docs/technotes/guides/index.html', supports: 'JRE 与 JDK 官方定义及包含关系' },
+      { title: 'About the Java Technology - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/getStarted/intro/definition.html', supports: '源文件经 javac 编译为含字节码的 .class，由 JVM 执行' }
+    ]
+  },
+  {
+    id: 'java-error-vs-exception',
+    title: 'Error 和 Exception 区别是什么？受检异常和非受检异常怎么区分？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:38',
+    read: 5,
+    hot: true,
+    tags: ['异常', 'Error', 'Exception', '受检异常'],
+    summary: 'Throwable 下分 Error 和 Exception；JLS 把 RuntimeException 及其子类和 Error 及其子类归为 unchecked，其余异常类是 checked，受检异常必须声明或捕获。',
+    sections: [
+      { h: '30 秒速答', html: '<p>两者都继承 <code>Throwable</code>。<strong>Exception</strong> 是普通程序可能希望恢复的异常；<strong>Error</strong> 是普通程序通常不期望恢复的严重问题，如 <code>OutOfMemoryError</code>。JLS 的定义更精确：<strong>unchecked = RuntimeException 及其子类 + Error 及其子类</strong>；<strong>checked = 除 unchecked 之外的所有异常类</strong>。受检异常必须由方法/构造器用 throws 声明或捕获，否则编译不过。</p>' },
+      { h: '为什么这么设计', html: '<p>JLS 解释了为什么运行时异常和 Error 豁免编译期检查：Error 可能在程序很多位置发生且难以恢复，声明它只会让代码冗长；运行时异常即使编译器也难以证明不会发生，强制声明只会添麻烦。代码里 <code>catch (Exception e)</code> 正好能捕获所有「可恢复异常」而不会误吞 Error，这是 Error 单独作为 Throwable 子类的设计目的。</p>' },
+      { h: '场景与取舍', html: '<ul><li>外部可预期的可恢复失败（文件不存在、SQL 异常）→ 受检异常，强制调用方处理；</li><li>程序缺陷（空指针、下标越界）→ 用非受检异常让它尽早暴露，不要写空 catch 吞掉；</li><li>系统级故障 → Error，通常不捕获。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>自定义异常选哪个？</strong> 希望调用方必须处理就继承 Exception；表示编程错误就继承 RuntimeException。</li><li><strong>catch(Exception) 能抓到 OOM 吗？</strong> 不能，OOM 是 Error，不在 Exception 分支。</li><li><strong>受检异常一定好吗？</strong> 它在强制处理的同时也会把实现细节泄漏到方法签名，这是语言设计长期争论点。</li></ul>' },
+      { h: '易错点', html: '<p>别把「运行时异常」说成「不受检异常的全部」——Error 也是 unchecked。反过来，「非受检 = RuntimeException」也是错的。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 高频面试之异常篇（腾讯云）', url: 'https://cloud.tencent.com/developer/article/2407279', note: 'Error/Exception、受检/非受检区别' },
+      { title: 'Java 异常处理常见面试题怎么高效回答（php中文网）', url: 'https://m.php.cn/faq/3342588.html', note: '异常分类与设计意图' },
+      { title: 'Java 异常面试题整理大全（腾讯云）', url: 'https://cloud.tencent.com/developer/article/2301844', note: '异常分类基础题' }
+    ],
+    refs: [
+      { title: 'JLS 8 §11.1.1 The Kinds of Exceptions', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-11.html#jls-11.1.1', supports: 'Throwable/Exception/Error/RuntimeException 分类与 checked/unchecked 的精确定义' },
+      { title: 'JLS 8 §11.2 Compile-Time Checking of Exceptions', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-11.html#jls-11.2', supports: '受检异常必须由 throws 声明或捕获、unchecked 豁免编译检查的理由' }
+    ]
+  },
+  {
+    id: 'java-finally-return',
+    title: 'finally 一定会执行吗？try/catch/finally 里有 return 会怎样？throw 和 throws 区别？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:39',
+    read: 6,
+    hot: true,
+    tags: ['finally', 'return', 'throw', 'throws'],
+    summary: 'finally 在 try 退出时总会执行，但 JVM 在 try/catch 执行期间退出时不执行；finally 里的 return 会覆盖 try/catch 的返回值。throw 是抛出动作，throws 是方法签名上的声明。',
+    sections: [
+      { h: '30 秒速答', html: '<p>官方教程：<code>finally</code> block always executes when the try block exits，且允许清理代码不被 <code>return</code>/<code>continue</code>/<code>break</code> 绕过；<strong>但如果 JVM 在 try/catch 执行期间退出，finally 可能不执行</strong>。try 里 return 时，先暂存返回值、执行 finally、再返回；如果 finally 自己也有 return，就会覆盖原返回值（并且可能吞掉异常）。<code>throw</code> 是抛出一个异常对象的动作；<code>throws</code> 是方法声明上列出可能抛出的异常类型。</p>' },
+      { h: '展开', html: '<p>用 JLS 术语说：return 和 throw 都会让语句「abrupt completion」，finally 在控制转移出去之前执行；如果 finally 自己 abrupt completion，就会取代原来的原因。因此<strong>不要在 finally 里写 return</strong>——这是把示例题做对、把代码写坏的典型写法。</p>' },
+      { h: '场景与取舍', html: '<p>释放流、连接、锁这类资源，优先用 try-with-resources，它比手写 finally 更简洁且能保留原始异常（抑制异常机制）。只有确实需要「无论成功失败都必须执行」的非资源逻辑时才用 finally。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>try 和 finally 都有 return，返回哪个？</strong> finally 的。</li><li><strong>finally 里改局部变量能改变已暂存的返回值吗？</strong> 基本类型不能；返回引用时改对象字段仍可见。</li><li><strong>throw 后面能跟 Throwable 的子类吗？</strong> 能；throws 后面跟的是异常类名，多个用逗号分隔。</li></ul>' },
+      { h: '易错点', html: '<p>「finally 绝对一定执行」是错的，JVM 退出是官方明确列出的例外。另一个坑是 finally 里的 return 会吞掉 try 中抛出的异常。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 高频面试之异常篇（腾讯云）', url: 'https://cloud.tencent.com/developer/article/2407279', note: 'finally 与 return 的经典代码题' },
+      { title: 'Java 异常处理常见面试题怎么高效回答（php中文网）', url: 'https://m.php.cn/faq/3342588.html', note: 'try/catch/finally return 行为' },
+      { title: 'Java 异常面试题整理大全（腾讯云）', url: 'https://cloud.tencent.com/developer/article/2301844', note: '含返回值例题' }
+    ],
+    refs: [
+      { title: 'The finally Block - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/essential/exceptions/finally.html', supports: 'finally 在 try 退出时执行、可被 return/continue/break 绕不过、JVM 退出时不保证执行' },
+      { title: 'JLS 8 §14.20.2 Execution of try-finally', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-14.html#jls-14.20.2', supports: 'return/throw 导致 abrupt completion 时 finally 仍执行，finally 自身 abrupt 会取代原控制转移' },
+      { title: 'JLS 8 §11.2 Compile-Time Checking of Exceptions', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-11.html#jls-11.2', supports: 'throws 子句是方法实现者与使用者的契约；throw 语句主动抛异常' }
+    ]
+  },
+  {
+    id: 'java-catch-order',
+    title: 'catch 多个异常的顺序有什么要求？为什么不建议用异常做流程控制？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:40',
+    read: 5,
+    hot: false,
+    tags: ['异常', 'catch', '多异常捕获'],
+    summary: '子类异常必须写在父类前面，否则后续分支永远不可达、编译报错；Java 7 起可以一个 catch 用 | 捕获多种类型，此时参数隐式 final。',
+    sections: [
+      { h: '30 秒速答', html: '<p>规则只有一条：<strong>先捕获子类，再捕获父类</strong>。JLS 明确规定，如果某个 catch 能捕获的异常，前面的 catch 已经能捕获它或它的父类，就报编译错误。这样能避免写出永远执行不到的分支。Java 7 起支持 <code>catch (IOException | SQLException e)</code>，这种多异常捕获里的 e 是隐式 final。</p>' },
+      { h: '展开', html: '<p>官方教程：运行时会在调用栈里找第一个 ExceptionType 与抛出对象匹配的处理器，匹配标准是「抛出的对象能合法赋值给 catch 参数类型」。所以 <code>catch (Exception e)</code> 放前面，后面任何 <code>catch (IOException e)</code> 都会被它截胡。JLS 还补充：编译器被鼓励在「子类异常已被前面分支覆盖」时给出警告。</p>' },
+      { h: '场景与取舍', html: '<p>不同异常需要不同恢复动作时，按子类到父类逐个 capture；多个异常恢复逻辑完全相同时用 multi-catch 减少重复，避免图省事写 <code>catch (Exception e) {}</code> 空块——那等于把 bug 藏起来。异常应该出现在真正的异常路径，不能用「抛异常再捕获」代替正常的 if/return 流程。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>catch 能写 finally 吗？</strong> try 后至少要接 catch 或 finally 之一，二者也可以同时写。</li><li><strong>multi-catch 里的 e 能重新赋值吗？</strong> 不能，隐式 final。</li><li><strong>能捕获 Throwable 吗？</strong> 语法上能，但会连 Error 一起吞掉，通常不这么做。</li></ul>' },
+      { h: '易错点', html: '<p>别把 catch 顺序和异常类的继承层次搞反：越具体的越靠前。写反了编译器直接拦下，属于必须记住的硬规则。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 异常层次结构详解（今日头条）', url: 'https://www.toutiao.com/article/7696145707144675859/', note: 'catch 多异常顺序作为高频追问' },
+      { title: 'Java 异常面试题整理大全（腾讯云）', url: 'https://cloud.tencent.com/developer/article/2301844', note: '异常体系与处理实践' },
+      { title: 'Java 异常处理常见面试题（php中文网）', url: 'https://m.php.cn/faq/3342588.html', note: '避免吞异常、避免异常控制流程' }
+    ],
+    refs: [
+      { title: 'JLS 8 §11.2.3 Exception Checking', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-11.html#jls-11.2.3', supports: '前面的 catch 已能捕获 E1 或其父类时，后面的 catch 编译报错' },
+      { title: 'The catch Blocks - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/essential/exceptions/catch.html', supports: '运行时选第一个类型匹配的处理器、multi-catch 语法与参数隐式 final' }
+    ]
+  },
+  {
+    id: 'java-type-erasure',
+    title: '什么是泛型擦除？为什么 List<String> 和 List<Integer> 运行期是同一个类？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:41',
+    read: 6,
+    hot: true,
+    tags: ['泛型', '类型擦除', '桥接方法'],
+    summary: '泛型只在编译期做类型检查；编译后类型参数被替换为上界或 Object，必要时插入强制转换并生成桥接方法，所以字节码里不存在 List<String> 这种新类。',
+    sections: [
+      { h: '30 秒速答', html: '<p>Java 泛型是编译期特性。编译器做三件事：把类型参数替换成上界或 <code>Object</code>、必要时插入强制类型转换、生成桥接方法保持多态。因此 <code>List&lt;String&gt;</code> 和 <code>List&lt;Integer&gt;</code> 运行期都是 <code>ArrayList</code> 那一个类，官方教程的说法是 no new classes are created for parameterized types。</p>' },
+      { h: '为什么这么设计', html: '<p>JLS 把动机说得很清楚：泛型必须与泛型出现前的代码迁移兼容（migration compatibility），代价是运行时无法完整保留泛型类型信息。所以 <code>ArrayList&lt;String&gt;</code> 与 <code>ArrayList&lt;Integer&gt;</code> 的 Class 对象相同；<code>obj instanceof List&lt;String&gt;</code> 无法编译；不能用基本类型做类型参数；擦除后签名相同的方法不能重载。</p>' },
+      { h: '场景与取舍', html: '<p>泛型.value 在于「编译期类型安全 + 免强转 + 代码复用」。需要运行期拿到真实泛型参数时，用反射中的 <code>ParameterizedType</code> 读取字段/方法签名上的泛型信息——注意只有被写进签名的信息才保留，局部变量里的泛型信息拿不到。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>擦除规则？</strong> 无界 → Object；有界 → 上界（JLS：类型变量的擦除是其最左边界的擦除）。</li><li><strong>什么是桥接方法？</strong> 编译器生成的合成方法，用来在泛型父类/接口擦除后仍保持重写关系。</li><li><strong>C# 泛型一样吗？</strong> 不一样，C# 的泛型是具体化的，运行期知道类型实参。</li></ul>' },
+      { h: '易错点', html: '<p>说「泛型在运行时完全不存在」过头了：类、字段、方法签名上的泛型信息会写进字节码元数据，可以被反射读到；只是<strong>类型参数本身被擦除、不生成新类</strong>。</p>' }
+    ],
+    sourceHints: [
+      { title: '泛型、反射、注解复习笔记（CSDN DevPress）', url: 'https://devpress.csdn.net/v1/article/detail/161624802', note: '泛型擦除面试必问' },
+      { title: 'Java 高级特性高频面试题 30 道（CSDN）', url: 'https://blog.csdn.net/gaochufukanyongren/article/details/161322864', note: '泛型如何实现与类型擦除' },
+      { title: 'Java Interview Questions（GitHub 面经题集）', url: 'https://github.com/Irish-Joseph/Interview_Cracker/blob/main/interview-prep/languages/java.md', note: 'List<String> 与 List<Integer> 同 Class 例题' }
+    ],
+    refs: [
+      { title: 'Type Erasure - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/generics/erasure.html', supports: '擦除三件事、无界替换为 Object、插入 cast、桥接方法、不生成新类' },
+      { title: 'JLS 8 §4.6 Type Erasure / §4.7 Reifiable Types', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.6', supports: '擦除映射规则、方法签名擦除、为何不是所有类型都可具体化' }
+    ]
+  },
+  {
+    id: 'java-wildcard-pecs',
+    title: '? extends T 和 ? super T 有什么区别？PECS 原则是什么？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:42',
+    read: 6,
+    hot: false,
+    tags: ['泛型', '通配符', 'PECS'],
+    summary: 'PECS：Producer Extends、Consumer Super——只从中读数据用 ? extends T，只往里写数据用 ? super T，既读又写就别用通配符。',
+    sections: [
+      { h: '30 秒速答', html: '<p>官方通配符准则：把变量当作「in」（向外提供数据）时用上界 <code>? extends T</code>；当作「out」（接收数据）时用下界 <code>? super T</code>；既能访问 Object 上的方法就用无界 <code>?</code>；既读又写就别用通配符。口诀 <strong>PECS</strong>：Producer Extends，Consumer Super。</p>' },
+      { h: '为什么', html: '<p><code>List&lt;? extends Number&gt;</code> 可能是 <code>List&lt;Integer&gt;</code>，你只能安全地<strong>读</strong>出 Number（往下写无法保证类型安全，除 null 外不能 add）。<code>List&lt;? super Integer&gt;</code> 可能是 <code>List&lt;Number&gt;</code> 或 <code>List&lt;Object&gt;</code>，你可以安全地把 Integer <strong>写</strong>进去，但读出来只能当 Object。这就是 copy 方法典型签名 <code>copy(List&lt;? super T&gt; dest, List&lt;? extends T&gt; src)</code> 的来源。</p>' },
+      { h: '场景与取舍', html: '<p>方法只遍历集合做统计 → 参数用 <code>? extends T</code>；方法只往集合里塞元素 → <code>? super T</code>；要读又要写 → 用确定的 <code>List&lt;T&gt;</code>。官方还建议不要把通配符用作返回类型，那会把处理通配符的负担甩给调用方。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>? extends 就完全只读吗？</strong> 不严格。官方指出仍可 add(null)、clear()、通过 iterator 调用 remove，只是不能存入具体元素。</li><li><strong>? 和 ? extends Object 一样吗？</strong> JLS 规定两者等价。</li></ul>' },
+      { h: '易错点', html: '<p>把 extends 理解成「可以往里加子类」是反的：extends 界让读取安全，super 界让写入安全。记口诀时一定要连同 Producer/Consumer 的语义一起记。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 高级特性高频面试题 30 道（CSDN）', url: 'https://blog.csdn.net/gaochufukanyongren/article/details/161322864', note: '通配符区别与 PECS 原则' },
+      { title: '面试进阶：泛型反射设计模式 10 道题（微信公众号）', url: 'http://mp.weixin.qq.com/s?__biz=MzY5MDMyMTMyNg==&mid=2247483751&idx=1&sn=a35e2927b609ad46c8d11d03b85e72f6', note: 'PECS 核心口诀题' },
+      { title: '泛型、反射、注解复习笔记（CSDN AI编程社区）', url: 'https://aicoding.csdn.net/6a5df36a10ee7a33f28f88d7.html', note: 'PECS 原则列为必背' }
+    ],
+    refs: [
+      { title: 'Guidelines for Wildcard Use - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/generics/wildcardGuidelines.html', supports: 'in→extends、out→super、既读又写不用通配符、? extends 并非严格只读' },
+      { title: 'JLS 8 §4.5.1 Type Arguments of Parameterized Types', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1', supports: '通配符语法与 ? extends Object 等价于无界通配符' }
+    ]
+  },
+  {
+    id: 'java-reflection',
+    title: '反射的原理是什么？获取 Class 对象有几种方式？反射为什么慢？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:43',
+    read: 6,
+    hot: false,
+    tags: ['反射', 'Class', '框架'],
+    summary: '反射让程序在运行期检查并修改自身行为，入口是 Class 对象；常用获取方式有三种。慢的原因是类型动态解析导致部分 JVM 优化无法进行。',
+    sections: [
+      { h: '30 秒速答', html: '<p>反射是「程序在运行期检查/修改自身行为」的能力，入口是 <code>Class</code> 对象，通过它能拿到构造器、字段、方法并动态调用。获取 Class 三种方式：<code>Class.forName("全限定名")</code>、<code>类名.class</code>、<code>对象.getClass()</code>。官方列出的缺点：性能开销（动态解析使部分 JVM 优化无法进行）、安全限制、暴露内部实现。</p>' },
+      { h: '展开', html: '<p>官方反射教程把用途归纳为扩展性（按全限定名创建对象）、类浏览器/IDE、调试器与测试工具。核心 API 是 <code>Class</code>、<code>Constructor</code>、<code>Field</code>、<code>Method</code>，字段/方法读写与调用分别走 get/set 和 invoke。<code>getDeclaredXxx</code> 拿到本类声明的所有成员（含 private，不含继承），访问私有成员需要 <code>setAccessible(true)</code>。</p>' },
+      { h: '场景与取舍', html: '<p>Spring 的 Bean 创建与依赖注入、MyBatis 结果映射、JSON 序列化都建立在反射上：框架事先不知道业务类的具体类型。业务代码里能直接调用就别用反射；必须使用时应缓存 Class/Method/Field 对象，避免反复查找。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>反射为什么慢？</strong> 官方说法：involves types that are dynamically resolved, certain JVM optimizations can not be performed。</li><li><strong>反射破坏封装吗？</strong> 能访问 private 成员，官方把它列为 Exposure of Internals 缺点。</li><li><strong>Class 对象唯一吗？</strong> 同一个类由同一类加载器加载时 Class 对象唯一；不同类加载器加载的同名类不是同一个类型。</li></ul>' },
+      { h: '易错点', html: '<p>别把反射和「注解」混为一谈：注解只是元数据，框架通常是用反射在运行时读取注解才产生行为。</p>' }
+    ],
+    sourceHints: [
+      { title: '泛型、反射、注解复习笔记（CSDN DevPress）', url: 'https://devpress.csdn.net/v1/article/detail/161624802', note: '反射原理、优缺点与框架应用' },
+      { title: 'Java 高级特性高频面试题 30 道（CSDN）', url: 'https://blog.csdn.net/gaochufukanyongren/article/details/161322864', note: '获取 Class 对象几种方式' },
+      { title: 'Java 面试核心合集（CSDN DevPress）', url: 'https://devpress.csdn.net/awstech/6a46552e10ee7a33f2864a0a.html', note: '反射原理与性能追问' }
+    ],
+    refs: [
+      { title: 'Trail: The Reflection API - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/reflect/index.html', supports: '反射用途、动态解析导致的性能开销、安全限制与暴露内部' },
+      { title: 'Lessons: Classes - The Reflection API', url: 'https://docs.oracle.com/javase/tutorial/reflect/class/index.html', supports: '获取 Class 对象的方式与检查类成员' }
+    ]
+  },
+  {
+    id: 'java-annotation-essence',
+    title: '注解的本质是什么？注解是怎么被解析的？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:44',
+    read: 5,
+    hot: false,
+    tags: ['注解', '元数据', '反射'],
+    summary: '注解是一种元数据，本身不直接影响代码运行；它由编译器、工具或运行时按保留策略读取——框架通常在运行时通过反射读取。',
+    sections: [
+      { h: '30 秒速答', html: '<p>官方定义：Annotations are a form of metadata, provide data about a program that is not part of the program itself. Annotations have no direct effect on the operation of the code they annotate。也就是说注解只是「贴在代码上的标签」，自身不改变行为；真正起作用的是读取它的那一方：编译器（查错、抑制警告）、编译/部署期工具（生成代码或配置）、运行期程序（通过反射读取）。</p>' },
+      { h: '展开', html: '<p>按使用场景分三类：给编译器看的（如 <code>@Override</code>、<code>@SuppressWarnings</code>），给工具看的（编译期生成代码、XML），给运行时看的（如框架扫描 <code>@Component</code> 后注册 Bean）。运行时能读到注解的前提是它的保留策略允许——保留策略由注解自身声明决定。</p>' },
+      { h: '场景与取舍', html: '<p>框架用注解把「配置」搬到代码旁，语义集中、改造成本低；代价是行为变得隐式，排查时得先知道哪个处理器在读它。业务代码里不要为了「看起来高级」滥用自定义注解。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>注解会改变程序行为吗？</strong> 直接不会；是处理器读它之后做了事。</li><li><strong>@Override 有什么用？</strong> 让编译器检查是否真的重写了父类/接口方法，写错签名直接报错。</li><li><strong>注解和反射什么关系？</strong> 运行时注解通常靠反射 API 读取（<code>getAnnotation</code> 等）。</li></ul>' },
+      { h: '易错点', html: '<p>说「注解就是注释」是错的：注释会被编译器丢弃，注解作为元数据可按保留策略进入 class 文件甚至运行期。</p>' }
+    ],
+    sourceHints: [
+      { title: '泛型、反射、注解复习笔记（CSDN DevPress）', url: 'https://devpress.csdn.net/v1/article/detail/161624802', note: '注解本质与解析方式作为进阶题' },
+      { title: '泛型、反射、注解专属复习笔记（CSDN AI编程社区）', url: 'https://aicoding.csdn.net/6a5df36a10ee7a33f28f88d7.html', note: '注解怎么被解析追问' }
+    ],
+    refs: [
+      { title: 'Lesson: Annotations - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/annotations/index.html', supports: '注解是元数据、不直接影响代码、三类使用场景' },
+      { title: 'JLS 8 §9.6 Annotation Types', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-9.html#jls-9.6', supports: '注解类型声明语法' }
+    ]
+  },
+  {
+    id: 'java-lambda-vs-anonymous',
+    title: 'Lambda 和匿名内部类有什么区别？函数式接口是什么？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:45',
+    read: 5,
+    hot: false,
+    tags: ['Lambda', '函数式接口', 'Java 8'],
+    summary: '函数式接口是只有一个抽象方法的接口；Lambda 是它的紧凑实例写法。匿名内部类可用于任意类/接口，Lambda 只能用于函数式接口。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>函数式接口</strong>：只有一个抽象方法的接口（可以有 default/static 方法），可用 <code>@FunctionalInterface</code> 标注。<strong>Lambda</strong> 是「把函数当参数传」的紧凑语法，只能落到函数式接口上。匿名内部类则可以实现任意接口或继承类，语法更重。官方教程给的理由很直接：接口只有一个方法时，匿名类看起来 too bulky and cumbersome。</p>' },
+      { h: '展开', html: '<p>例子：<code>new CheckPerson() { public boolean test(Person p){...} }</code> 可写成 <code>(Person p) -&gt; ...</code>。JDK 在 <code>java.util.function</code> 提供了标准函数式接口：<code>Predicate&lt;T&gt;</code>（boolean test(T)）、<code>Consumer&lt;T&gt;</code>（void accept(T)）、<code>Function&lt;T,R&gt;</code>（R apply(T)）。</p>' },
+      { h: '场景与取舍', html: '<p>只有一个抽象方法的回调场景（排序比较器、过滤条件、事件处理）用 Lambda，代码更短、意图更清楚；需要重写多个方法、需要自己的字段状态或要继承某个类时，用匿名内部类。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>Lambda 能替代所有匿名类吗？</strong> 不能，只能替代函数式接口的匿名实现。</li><li><strong>函数式接口里能有 default 方法吗？</strong> 能，default/static 方法不算抽象方法。</li><li><strong>Lambda 的 this 指向谁？</strong> Lambda 不引入新的作用域，内部 this 指向外围类实例；匿名内部类的 this 指向它自己。</li></ul>' },
+      { h: '易错点', html: '<p>别把「单方法接口」理解成「接口里只能有一个方法」——准确说法是只有一个<strong>抽象方法</strong>。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 8 核心高频新特性（博客园）', url: 'https://www.cnblogs.com/gjx1230/p/21018618', note: 'Lambda 与匿名内部类区别为面试高频追问' },
+      { title: 'List of Java 8 Interview questions（GitHub PDF）', url: 'https://github.com/TaranjyotS/InterviewPrep/raw/main/interview_questions/Java-1%20Interview%20Questions.pdf', note: '函数式接口与 Lambda 基础题' },
+      { title: 'Java 8-21 新特性（阿里云）', url: 'https://developer.aliyun.com/article/1735783', note: '函数式接口与特化接口' }
+    ],
+    refs: [
+      { title: 'Lambda Expressions - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/javaOO/lambdaexpressions.html', supports: '函数式接口定义（一个抽象方法，可含 default/static）、Lambda 与匿名内部类的对比、标准函数式接口' },
+      { title: 'JLS 8 §15.27 Lambda Expressions', url: 'https://docs.oracle.com/javase/specs/jls/se8/html/jls-15.html#jls-15.27', supports: 'Lambda 表达式的语法与作用域规则' }
+    ]
+  },
+  {
+    id: 'java-stream-basics',
+    title: 'Stream 中间操作和终止操作有什么区别？map 和 flatMap 区别？为什么流只能消费一次？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:46',
+    read: 6,
+    hot: true,
+    tags: ['Stream', 'Java 8', '惰性求值'],
+    summary: 'Stream 不存数据、不改源、惰性求值、一次性消费；中间操作返回新流且不立即执行，终止操作触发整条流水线；map 一对一，flatMap 一对多并扁平化。',
+    sections: [
+      { h: '30 秒速答', html: '<p>官方列出的 Stream 五个特点：<strong>No storage</strong>（不存元素）、<strong>Functional in nature</strong>（不改数据源）、<strong>Laziness-seeking</strong>（中间操作惰性）、<strong>Possibly unbounded</strong>（可无限）、<strong>Consumable</strong>（元素一生只访问一次）。中间操作如 <code>filter</code>/<code>map</code> 返回新流；终止操作如 <code>forEach</code>/<code>collect</code>/<code>sum</code> 才真正开始遍历。终止后流水线被视为已消费，想再用要回数据源重新取流。</p>' },
+      { h: '展开', html: '<p><code>map</code> 是一对一映射，每个元素变成一个结果元素；<code>flatMap</code> 是一对多，先把每个元素变成一个流，再把所有流摊平成一个流。中间操作还分无状态（filter、map）和有状态（distinct、sorted）：有状态操作可能需要先看到全部输入才能产出结果，并行时可能缓冲大量数据。</p>' },
+      { h: '场景与取舍', html: '<p>过滤-映射-聚合这类链式数据处理用 Stream 可读性好；<code>filter → map → findFirst</code> 这类短路管线不必遍历全部数据。但 Stream 不是数组：需要反复随机访问、要复用结果时，先 <code>collect</code> 成集合。并行流不是万能加速，数据源要适合拆分且操作无副作用。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么第二次用同一个流会报错？</strong> 官方：终止操作后 pipeline 已 consumed，必须重新从数据源获取新流。</li><li><strong>流会修改原集合吗？</strong> 不会，操作产生新流；不要在管线里修改数据源，官方称之为 non-interference。</li><li><strong>peek 是中间操作还是终止操作？</strong> 中间操作，没有终止操作时 peek 不会执行。</li></ul>' },
+      { h: '易错点', html: '<p>说「Stream 是另一种集合」是错的：官方原话是 a stream is not a data structure that stores elements，它只是数据源上的计算管线。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 8-21 新特性（阿里云）', url: 'https://developer.aliyun.com/article/1735783', note: 'Stream 特点与中间/终止操作、map/flatMap' },
+      { title: 'List of Java 8 Interview questions（GitHub PDF）', url: 'https://github.com/TaranjyotS/InterviewPrep/raw/main/interview_questions/Java-1%20Interview%20Questions.pdf', note: 'Stream 关键方法与 map/flatMap 题' },
+      { title: 'Java8 核心高频新特性（博客园）', url: 'https://www.cnblogs.com/gjx1230/p/21018618', note: '流只能消费一次作为面试坑点' }
+    ],
+    refs: [
+      { title: 'java.util.stream package summary (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/stream/package-summary.html', supports: 'Stream 五个特点、中间/终止操作、惰性与一次性消费、有状态/无状态、non-interference' },
+      { title: 'Stream (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/stream/Stream.html', supports: 'map 与 flatMap 的方法语义' }
+    ]
+  },
+  {
+    id: 'java-optional-default-methods',
+    title: 'Optional 解决什么问题？Java 8 为什么给接口加 default 方法？',
+    category: 'Java',
+    date: '2026-12-01',
+    time: '23:47',
+    read: 5,
+    hot: false,
+    tags: ['Optional', 'default 方法', 'Java 8'],
+    summary: 'Optional 是「可能有值也可能没值」的容器，强迫调用方显式处理空值；default 方法让接口能在不破坏老实现的前提下新增方法。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>Optional</strong> 是容器对象，可能含一个非 null 值，也可能为空；用 <code>ofNullable</code>/<code>ifPresent</code>/<code>orElse</code> 等方法显式表达「可能没值」，让空值成为 API 契约的一部分。<strong>default 方法</strong>是接口里带实现的方法，目的是给已有接口加新功能时保持与旧实现类的二进制兼容。</p>' },
+      { h: '展开', html: '<p>Optional Javadoc：它是 value-based class，不要用 <code>==</code>、identity hash code 或同步来判断；<code>get()</code> 在无值时会抛 <code>NoSuchElementException</code>，所以更推荐 <code>orElse</code>/<code>orElseGet</code>/<code>orElseThrow</code>。default 方法方面，官方教程的原话是：enable you to add new functionality to the interfaces of your libraries and ensure binary compatibility with code written for older versions。</p>' },
+      { h: '场景与取舍', html: '<p>方法「可能没有结果」时返回 <code>Optional&lt;T&gt;</code> 比返回 null 更清楚；但别把它用在字段、参数或集合元素里，也没必要每个返回都包一层。接口演进时优先 default 方法；如果两个父接口提供同名 default，实现类必须显式重写消歧。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>of 和 ofNullable 区别？</strong> of 要求非 null，传 null 直接 NPE；ofNullable 把 null 变成 empty。</li><li><strong>orElse 和 orElseGet 区别？</strong> orElse 的参数会立即求值，orElseGet 的 Supplier 只在无值时调用。</li><li><strong>default 方法算重写吗？</strong> 实现类不重写就继承默认实现；子接口可重新声明为抽象或覆盖它。</li></ul>' },
+      { h: '易错点', html: '<p>把 Optional 当「消灭 NPE 的银弹」是错的：直接对 Optional 调 <code>get()</code> 依然会抛异常，关键是显式处理空值分支。</p>' }
+    ],
+    sourceHints: [
+      { title: 'Java 8-21 新特性（阿里云）', url: 'https://developer.aliyun.com/article/1735783', note: 'Optional 与 default 方法考点' },
+      { title: 'List of Java 8 Interview questions（GitHub PDF）', url: 'https://github.com/TaranjyotS/InterviewPrep/raw/main/interview_questions/Java-1%20Interview%20Questions.pdf', note: 'Optional、default methods 高频题' },
+      { title: 'Java 基础面试题大总结(2)（阿里云）', url: 'https://developer.aliyun.com/article/929213', note: 'Java 8 接口 default 方法演进' }
+    ],
+    refs: [
+      { title: 'Optional (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/Optional.html', supports: 'Optional 定义、value-based 特性、of/ofNullable/get/orElse 系列语义' },
+      { title: 'Default Methods - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/IandI/defaultmethods.html', supports: 'default 方法的动机是接口演进与二进制兼容、冲突处理规则' }
+    ]
   }
 ];
+
+
+
+
