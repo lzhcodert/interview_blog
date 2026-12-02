@@ -4203,6 +4203,326 @@ window.INTERVIEW_POSTS = [
       { title: 'Spring Boot - Auto-configuration', url: 'https://docs.spring.io/spring-boot/reference/using/auto-configuration.html', supports: '自动配置非侵入、可逐步替换；用户自定义 bean 会让默认配置退让' },
       { title: 'Spring Boot - EnableAutoConfiguration javadoc', url: 'https://docs.spring.io/spring-boot/api/java/org/springframework/boot/autoconfigure/EnableAutoConfiguration.html', supports: '自动配置类通常使用 ConditionalOnClass 与 ConditionalOnMissingBean；自动配置在用户 bean 注册之后应用，这是可覆盖性的来源' }
     ]
+  },
+  {
+    id: 'microservices-what-and-cost',
+    title: '什么是微服务？和单体架构有什么区别？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:55',
+    read: 7,
+    hot: true,
+    tags: ['微服务', '单体架构', '架构选型'],
+    summary: '把应用按业务能力拆成一组可独立部署的小服务，各自管自己的数据。判断标准是能否独立开发、部署、扩缩容，不是进程数量。',
+    sections: [
+      { h: '30 秒速答', html: '<p>微服务是把一个应用<strong>按业务能力拆成一组小服务</strong>，每个服务独立进程、独立部署，通过轻量级协议（HTTP、gRPC、消息）通信，并且各自管理自己的数据。</p><p>判断标准不是「进程多」，而是三条：能不能<strong>独立开发部署</strong>、能不能<strong>独立扩缩容</strong>、<strong>数据边界是否清晰</strong>。三条都不满足，就只是把单体拆成了几个必须一起发版的「分布式单体」。</p><p>相对单体，它换来独立交付、局部扩容、故障隔离、技术异构；代价是网络调用、分布式事务、运维和可观测性成本。一句话：<strong>用系统复杂度换独立演进能力，不是默认更先进</strong>。</p>' },
+      { h: '定义里的每一句都有出处', html: '<p>Martin Fowler 与 James Lewis 在 2014 年那篇定义性文章里写的是：把单一应用开发为<strong>一组小服务</strong>，每个服务跑在自己的进程里，用轻量级机制（常常是 HTTP 资源 API）通信；服务<strong>围绕业务能力构建</strong>，由全自动部署机制<strong>独立部署</strong>；对这些服务的集中管理降到最低，可以用不同语言、不同存储技术。</p><p>这段话里有四个可考点：</p><ul><li><strong>服务而不是库</strong>：官方对组件的定义是「可独立替换和升级的软件单元」。库是链进程序的、内存内调用；服务是进程外的。选服务而不是库的<strong>主要理由就是可独立部署</strong>——改一个库要重发整个应用，改一个服务只重发那一个。</li><li><strong>围绕业务能力</strong>：不是围绕技术分层。按 controller / service / dao 拆出来的三个「服务」，任何需求都要同时改三个，这不叫微服务。</li><li><strong>去中心化数据管理</strong>：单体偏好一个逻辑库，微服务偏好每个服务管自己的库，官方把这叫 Polyglot Persistence。落到概念模型上就是 DDD 的<strong>限界上下文</strong>——不同系统对同一个词的模型本来就不同。</li><li><strong>接受最终一致</strong>：原文明确说分布式事务「出了名的难实现」，所以微服务强调服务之间的<strong>无事务协调</strong>，一致性只到最终一致，问题靠补偿操作解决。</li></ul>' },
+      { h: '和单体的四个维度对比', html: '<p>面试里最好按四个维度答，每个维度一句话就够：</p><ul><li><strong>开发</strong>：单体一个代码库，人多就冲突；微服务一个服务一个库，小团队端到端负责。</li><li><strong>部署</strong>：单体改一行全量发布；微服务只发改动的那一个，影响面小。</li><li><strong>扩展</strong>：单体只能整体扩容；微服务只扩压力大的那个服务。</li><li><strong>容错</strong>：单体一个模块 OOM 整个进程挂；微服务能靠隔离和熔断把故障圈在一个服务里。</li></ul><p>四条都要加限定词。扩展只在「各服务负载差异大」时划算，如果所有服务压力同步涨，拆开只是多了网络开销。容错也一样：<strong>不设计超时和隔离，拆开只是让故障传播得更快</strong>。</p>' },
+      { h: '官方自己列了哪些代价', html: '<p>这段最容易被忽略，但面试官最爱追问「那你为什么不直接上微服务」。</p><ul><li><strong>远程调用更贵</strong>：原文说远程调用比进程内调用昂贵得多，所以远程 API 必须<strong>更粗粒度</strong>，用起来更别扭。</li><li><strong>必须为失败而设计</strong>：任何调用都可能因为提供方不可用而失败，客户端要尽可能优雅地响应。原文说这相对单体是<strong>额外的复杂度</strong>。</li><li><strong>重构变难</strong>：跨服务移动代码很难，接口变更要各方协调，还要加向后兼容层。</li><li><strong>监控成本上升</strong>：每个服务都要独立监控和日志，服务越多拓扑越复杂、部署越难。</li><li><strong>复杂度只是被搬了位置</strong>：原文有句话很狠——如果组件组合得不干净，你只是把复杂度从组件内部搬到了组件之间的连接上，而连接处<strong>更不显式、更难控制</strong>。</li></ul>' },
+      { h: '什么时候不该拆，以及拆错的信号', html: '<p>这几条是工程共识，不是官方定义，但答出来很加分：业务边界还在快速试错期；团队只有几个人、一个人维护三五个服务；没有 CI/CD、没有集中日志和链路追踪；QPS 很低、模块本来耦合紧密。</p><p>没有可观测性就上微服务，排障会变成灾难——这是最多团队踩过的坑。</p><p>判断「拆错了」的信号非常明确：<strong>几个服务必须一起改、一起发版、还共享同一批表</strong>。这已经是分布式单体，拆分的收益一条没拿到，成本全付了。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>微服务、分布式、集群有什么区别？</strong>集群是多个实例提供同一种能力，属于扩容和容灾手段；分布式是组件分布在多个节点上协作；微服务是按业务能力拆分、可独立演进，是分布式架构的一种形式。一个单体也能部署成集群，一个分布式系统也不一定是微服务。</li><li><strong>SOA 和微服务什么关系？</strong>没有统一定义，公认的差别是侧重点：SOA 常以 ESB 为中心做企业级集成，服务粒度更粗；微服务强调去中心化、轻量协议、独立部署。答「集成方式与治理方式的差异」即可，别硬背对比表。</li><li><strong>微服务一定性能更好吗？</strong>不一定。进程内调用变成网络调用，多了序列化、连接管理和网络抖动，单次耗时通常更差。它的收益在扩展性和隔离性，不在单请求性能。</li><li><strong>Spring Boot 和 Spring Cloud 什么关系？</strong>Boot 是单个服务的开发框架（自动装配、内嵌容器），Cloud 是在 Boot 之上的一整套分布式治理能力（注册发现、配置、网关、熔断、链路追踪）。</li><li><strong>微服务一定要上容器和 K8s 吗？</strong>不是定义的一部分。容器是部署和隔离手段，能显著降低多服务的交付成本，但用虚拟机 + 自动化脚本一样可以跑微服务。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把「拆成多个进程」当定义。真正的定义是业务能力 + 独立部署 + 数据自治。</li><li>只讲优点。面试官问「微服务有什么问题」时答不出代价，这一题基本就废了。</li><li>说微服务「性能更好、开发更快」。开发快只在边界划对、团队能独立负责时成立。</li><li>把微服务和容器、K8s、注册中心绑在一起讲，把实现手段当成了架构定义。</li><li>忽略「分布式单体」这个反面案例，答不出怎么判断拆得对不对。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'JavaGuide 面试突击版 - 微服务面试题总结', url: 'https://interview.javaguide.cn/distributed-system/microservices-interview-questions.html', note: '明确区分「服务数量多」与真正定义，并列出分布式单体这一反模式' },
+      { title: 'CSDN - Spring Cloud 微服务面试高频题', url: 'https://blog.csdn.net/J_liaty/article/details/158349278', note: '把「什么是微服务、和单体区别」列为微服务基础必问第一题' }
+    ],
+    refs: [
+      { title: 'Martin Fowler - Microservices', url: 'https://martinfowler.com/articles/microservices.html', supports: '定义原文；服务 vs 库与独立部署是选服务的首要理由；每个服务管理自己的数据库与 Polyglot Persistence；强调无事务协调、只接受最终一致与补偿；远程调用更贵所以要更粗粒度；必须为失败而设计；复杂度被搬到连接处' },
+      { title: 'microservices.io - Pattern: Microservice architecture', url: 'https://microservices.io/patterns/microservices.html', supports: '把应用组织为两个及以上可独立部署、松耦合的服务，每个服务包含一个或多个子域、拥有独立代码库与部署流水线，API 网关是典型入口；同时列出潜在代价：分布式操作复杂、可能低效、因每个服务独占数据库而需要最终一致的事务管理、运行时紧耦合会降低可用性' }
+    ]
+  },
+  {
+    id: 'microservices-service-splitting',
+    title: '微服务怎么拆分？服务边界怎么定？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:50',
+    read: 7,
+    hot: true,
+    tags: ['服务拆分', 'DDD', '限界上下文', '数据库边界'],
+    summary: '按业务能力和子域拆，不按技术分层拆。三条硬约束：一个服务一个库、不跨服务联表、服务尽量无状态。',
+    sections: [
+      { h: '30 秒速答', html: '<p>按<strong>业务能力或子域</strong>拆，不按技术分层拆。判断边界看三个信号：这些功能的<strong>变更是否总是一起发生</strong>、<strong>数据是否强耦合</strong>、能不能<strong>由一个团队端到端负责</strong>。</p><p>三条硬约束：一个服务一个库、不跨服务联表、服务尽量无状态。拆完自检一句话——<strong>如果两个服务必须一起改、一起发版、还共享同一批表，那它们本来就是一个服务</strong>。</p>' },
+      { h: '为什么按业务能力拆，而不是按技术分层', html: '<p>按 controller / service / dao 拆成三个服务是最常见的错误拆法。它表面上「解耦」了，实际是把一次业务变更从「改一个模块」变成「改三个服务 + 联调 + 三次发版」，耦合没减少，只多了网络。</p><p>官方定义的措辞是「围绕业务能力构建」，落到方法论上就是 DDD 的<strong>限界上下文</strong>：同一个词在不同上下文里含义不同（商品在「商品域」是 SKU，在「履约域」是包裹里的行），把模型强行统一到一个大对象上，就是单体里最顽固的那部分耦合。</p><p>所以拆分的顺序是：先划出业务域和子域，再定每个域里的聚合，最后按「一个聚合的写操作能不能在一个服务内闭环」来定服务边界。跨聚合的强一致需求，往往是边界划错的信号。</p>' },
+      { h: '数据边界比接口边界更重要', html: '<p>很多人拆服务只拆代码不拆库，结果服务拆开了、表还在共享，等于没拆。microservices.io 的 Database per Service 模式说得很直接：<strong>让每个服务的持久化数据对它自己私有，只能通过 API 访问，一个服务的事务只涉及它自己的库</strong>。</p><p>落地不必一个服务一台数据库服务器，官方给了三档隔离粒度，从轻到重：</p><ul><li><strong>私有表</strong>：每个服务拥有一组表，只有它能访问。开销最小。</li><li><strong>一个服务一个 schema</strong>：同一个库里按 schema 隔离，归属更清晰。这是性价比最高的选择。</li><li><strong>一个服务一个数据库实例</strong>：只有高吞吐服务才需要。</li></ul><p>官方还专门提了一句很关键的话：要<strong>建立强制壁垒</strong>，比如给每个服务分配不同的数据库账号、用 grants 限制权限。否则「开发者总会忍不住绕过服务 API 直接读别人的表」——这是人性问题，靠自觉没用。</p>' },
+      { h: '拆开之后，跨服务查询和事务怎么办', html: '<p>数据私有化必然带来两个新问题，答不出这两个，拆分题就只答了一半：</p><ul><li><strong>跨服务查询</strong>：用 API 组合——由应用层（或网关）分别调两个服务再拼装，join 从数据库搬到应用；数据量大或查询复杂时用 CQRS，维护一个由事件更新的物化视图。</li><li><strong>跨服务事务</strong>：用 Saga（本地事务 + 补偿），而不是分布式事务。官方明确说「因为 CAP，分布式事务最好避免」，而且很多 NoSQL 根本不支持。</li></ul><p>这里有个取舍要讲清：API 组合简单但多一次网络往返、且没有统一的分页排序；CQRS 查询快但是最终一致，还要额外维护视图和事件链路。没有哪种是免费的统一查询方案。</p>' },
+      { h: '粒度怎么定：先粗后细', html: '<p>没有「一个服务多少行代码」这种标准答案，能给的判断依据是：</p><ul><li><strong>变更频率</strong>：总是一起改的放一起，几个月都不相关改动的可以分开。</li><li><strong>伸缩特性</strong>：秒杀商品详情和后台报表的流量差几个数量级，适合分开独立扩容。</li><li><strong>团队边界</strong>：一个服务要能被一个小团队端到端负责，包括值班。团队覆盖不了的服务不该存在。</li><li><strong>失败影响</strong>：核心链路（下单支付）和非核心（评论、推荐）要隔离，避免非核心拖垮核心。</li></ul><p>实践上<strong>先粗后细</strong>：先按大域拆成 5～10 个服务跑一段时间，等某块的变更频率和伸缩需求明显独立了再往下拆。反过来「一上来拆 50 个」的项目，绝大多数最后都在合并。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>拆太细有什么问题？</strong>调用链变长、延迟累加、跨服务事务和查询变多、一个需求要协调多个团队；运维上服务数翻倍，监控告警和发布流水线成本同步翻倍。</li><li><strong>为什么不能共享数据库？</strong>表结构成了隐式契约，任何一方改字段都会悄悄打断对方；共享库也没法独立扩容和独立选型，等于把最重要的耦合留在原地。</li><li><strong>按表拆行不行？</strong>不行。按表拆得到的是「一个服务管一张表」，业务事务横跨多张表时全是跨服务调用，粒度太细且边界不稳定。</li><li><strong>老系统怎么迁移？</strong>新老并行，把流量一小块一小块切到新服务，切完删旧代码（绞杀者思路），不要一次性重写。</li></ul>' },
+      { h: '易错点', html: '<ul><li>按技术分层拆（controller 服务、dao 服务），这是最典型的错误答案。</li><li>只拆代码不拆库，或者「逻辑上私有、实际还能直连」。</li><li>认为拆得越细越「微」，忽略调用链和运维成本。</li><li>把「一个服务一个库」理解成必须一人一台数据库服务器，忽略了 schema 级隔离这一档。</li><li>答不出跨服务查询和事务的落地方案，只讲拆分好处。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'JavaGuide 面试突击版 - 微服务面试题总结', url: 'https://interview.javaguide.cn/distributed-system/microservices-interview-questions.html', note: '把「服务是否围绕业务边界拆分、数据和接口边界是否清晰」作为判断真伪微服务的标准' },
+      { title: 'CSDN - 微服务架构面试高频问题应答手册', url: 'https://devpress.csdn.net/awstech/6a9259943bda720d4b36d918.html', note: '把「如何拆分、拆太细有什么问题、为什么要避免共享数据库」列为拆分类必问题' }
+    ],
+    refs: [
+      { title: 'microservices.io - Pattern: Database per service', url: 'https://microservices.io/patterns/data/database-per-service.html', supports: '每个服务的数据私有、只能通过 API 访问、事务只涉及自己的库；三档隔离粒度（私有表 / 一个服务一个 schema / 一个服务一个库）；建议用独立数据库账号和 grants 建立强制壁垒；跨服务事务用 Saga，跨服务查询用 API 组合或 CQRS；分布式事务因 CAP 最好避免' },
+      { title: 'Martin Fowler - Microservices（Bounded Context 一节）', url: 'https://martinfowler.com/articles/microservices.html', supports: '去中心化数据管理落到概念模型上即 DDD 的限界上下文；服务围绕业务能力构建' }
+    ]
+  },
+  {
+    id: 'microservices-cascading-failure',
+    title: '什么是服务雪崩？应该怎么防？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:45',
+    read: 8,
+    hot: true,
+    tags: ['服务雪崩', '超时', '重试', '隔离', 'SRE'],
+    summary: '下游变慢占满上游线程，故障沿调用链逐级放大。防线是超时、限流重试、熔断、隔离、降级组合，核心是超时必须有、重试必须受限。',
+    sections: [
+      { h: '30 秒速答', html: '<p>雪崩是<strong>下游变慢或挂掉，把上游的线程、连接池占满</strong>，故障沿调用链逐级向上扩散，最后整条链路不可用。</p><p>防线是六件事的组合：<strong>超时</strong>（不无限等）、<strong>重试</strong>（要有次数上限和退避）、<strong>熔断</strong>（持续失败就快速失败）、<strong>限流</strong>（守住容量边界）、<strong>隔离</strong>（线程池/信号量，防扩散）、<strong>降级</strong>（给兜底结果）。</p><p>最关键的两条：<strong>超时必须有</strong>，<strong>重试必须受限</strong>。没有超时的重试只会把流量放大，把「一个服务慢」变成「全站崩」。</p>' },
+      { h: '雪崩是怎么一步步发生的', html: '<p>不用背定义，把链路推一遍就懂了。A 调 B，B 调 C：</p><ul><li>C 因为慢 SQL 或 GC 变慢，响应从 50ms 涨到 3s。</li><li>B 处理每个请求都要占一个线程等 C，Tomcat 线程池 200 个很快被占满。</li><li>B 的线程满了，新请求开始排队，B 自身的响应时间也被拖到几秒。</li><li>A 调 B 开始超时，A 的线程同样被占满，A 也开始排队。</li><li>用户重试、网关重试、前端重试一起涌进来，流量翻几倍，B 和 C 更慢。</li></ul><p>Azure 架构中心对这个过程的描述很准确：超时策略<strong>能防止无限等待，但在超时到期前会阻塞并发请求</strong>，这些被阻塞的请求持有内存、线程、数据库连接等关键资源，<strong>资源耗尽会拖垮系统里其他本来无关的部分</strong>。</p><p>注意最后一句：雪崩的杀伤力不在于「慢」，而在于<strong>把本来健康的模块也拖下水</strong>。</p>' },
+      { h: '六道防线各防哪一步', html: '<ul><li><strong>超时</strong>：防「无限等待」。必须有，而且内层超时要小于外层剩余预算，否则外层已经放弃了内层还在占资源。</li><li><strong>重试</strong>：只防「瞬时抖动」（网络闪断、主从切换）。必须配次数上限、随机指数退避和 jitter。</li><li><strong>熔断</strong>：防「持续失败」。下游已经明显不行了，就别再往上压请求，直接快速失败。</li><li><strong>限流</strong>：防「容量击穿」。按自身或下游的容量设阈值，超出就拒。</li><li><strong>隔离</strong>：防「故障扩散」。不同下游用不同线程池或信号量，一个下游卡死不影响其他下游。</li><li><strong>降级</strong>：不是防故障，是<strong>故障发生后的体验兜底</strong>：返回缓存值、默认值，或砍掉非核心逻辑。</li></ul><p>这六件事必须组合。只有熔断没有降级，用户拿到的还是报错；只有降级没有熔断，请求照样打过去；只有重试没有超时，等于主动加压。</p>' },
+      { h: '重试为什么会把系统压死：一个官方算式', html: '<p>Google SRE 手册里有一段经典推演：后端容量 10000 QPS，前端以 10100 QPS 调用，超出的 100 QPS 被拒；这 100 个失败请求每秒重试一次，于是后端收到 10200 QPS、其中 200 个失败；下一秒重试量涨到 300……<strong>重试自己把过载越推越高，直到后端崩溃</strong>，崩溃后它承载的流量又被分摊到剩余实例，继续压垮别人。</p><p>更狠的是多层叠加。官方原话的意思是：如果数据库、后端、前端、JS 四层各重试 3 次（也就是 4 次尝试），<strong>一次用户操作最多会在数据库上产生 64 次尝试（4³）</strong>。所以重试不能每层都随手加。</p><p>官方给的三条硬约束，可以直接背：<strong>永远用随机指数退避</strong>（否则一次网络抖动会让重试在同一时刻成堆触发，自我放大）；<strong>限制每个请求的重试次数</strong>；<strong>考虑进程级的重试预算</strong>（官方举例：每分钟只允许 60 次重试，超了就失败）。</p>' },
+      { h: '超时和隔离怎么定参数', html: '<p>这几条是工程实践，没有官方标准答案，但面试常问「你超时设多少」：</p><ul><li><strong>超时按 P99 定，不按平均值</strong>。比如下游 P99 是 200ms，超时设 300～500ms；设成 5s 等于允许它拖死你。</li><li><strong>整条请求要有总预算</strong>，再逐层分配，内层超时必然小于外层剩余时间。这条是超时体系能成立的前提。</li><li><strong>线程池隔离 vs 信号量隔离</strong>：线程池隔离彻底（下游卡死只卡自己的池），代价是线程上下文切换和额外内存；信号量隔离轻量，但调用线程还是被占着，挡不住慢调用。所以信号量适合「内部很快、只是偶尔失败」的依赖。</li><li><strong>连接池、队列也要设上限</strong>。无界队列会把「服务崩溃」变成「服务 OOM 后崩溃」，还多了一段极慢的劣化期。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>熔断和重试能一起用吗？</strong>能，而且推荐「通过熔断器去重试」。但 Azure 明确提醒：重试逻辑要能识别熔断器抛出的异常，一旦熔断器表示不是瞬时故障，就<strong>立刻停止重试</strong>。</li><li><strong>为什么加了熔断还是会雪崩？</strong>常见三种原因：熔断只包了一部分调用（漏了异步线程或消息消费）；熔断阈值太松、统计窗口太长；下游恢复瞬间被堆积的请求二次打挂——所以需要半开状态限流探测。</li><li><strong>非幂等操作能重试吗？</strong>默认不能。下单、扣款这类要么做成幂等（唯一键、状态机），要么不自动重试，靠人工或对账补偿。</li><li><strong>服务网格能替代应用层治理吗？</strong>能接管超时、重试、熔断、mTLS 这类通用能力，但业务级降级（返回什么兜底数据）仍在应用里。网格解决的是「基础设施层」，不是「业务语义层」。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只答「加熔断降级」。雪崩题的标准答案必须是「超时 + 重试约束 + 熔断 + 限流 + 隔离 + 降级」的组合。</li><li>忘了超时。没有超时，熔断都救不了你，因为请求根本不会快速失败。</li><li>多层重试叠加，还觉得自己「提高了可用性」。</li><li>降级逻辑本身又去调下游，等于没降级。</li><li>把「限流」和「熔断」混为一谈——限流看的是自己的容量，熔断看的是下游的健康。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'JavaGuide 面试突击版 - 微服务面试题总结（超时、重试、熔断、限流、隔离）', url: 'https://interview.javaguide.cn/distributed-system/microservices-interview-questions.html', note: '把五种容错手段各自解决什么问题列成对照，并强调必须组合设计、多层重试会产生重试风暴' },
+      { title: '腾讯云开发者社区 - 分布式系统流量治理：从网关到熔断降级', url: 'https://cloud.tencent.com/developer/article/2595542', note: '以秒杀场景说明雪崩防护的限流、熔断、隔离组合，属于题源线索' }
+    ],
+    refs: [
+      { title: 'Microsoft Azure Architecture Center - Circuit Breaker pattern', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker', supports: '超时到期前会阻塞并发请求、被阻塞请求持有内存线程连接、资源耗尽会拖垮无关部分；熔断器三态与转换条件；打开时可返回默认值；重试与熔断目的不同，重试需感知熔断异常并停止' },
+      { title: 'Google SRE Book - Addressing Cascading Failures', url: 'https://sre.google/sre-book/addressing-cascading-failures/', supports: '重试把 100 QPS 的失败放大到 200、300 直至后端崩溃的推演；四层各重试 3 次会让一次用户操作在数据库产生 64 次尝试（4³）；永远用随机指数退避、限制每请求重试次数、设置进程级重试预算（如每分钟 60 次）；负载削减与优雅降级的定义' }
+    ]
+  },
+  {
+    id: 'microservices-circuit-breaker',
+    title: '熔断、降级、限流有什么区别？熔断器是怎么工作的？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:40',
+    read: 7,
+    hot: true,
+    tags: ['熔断', '降级', '限流', 'Sentinel', 'Hystrix'],
+    summary: '限流管入口速率，熔断管下游健康，降级管失败后的兜底。熔断器三态：Closed 统计、Open 拒绝、Half-Open 探测。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三个词位置不同、目的不同，不能互替：</p><ul><li><strong>限流</strong>：按自己的容量设阈值，超过就拒绝，管的是<strong>入口速率</strong>。</li><li><strong>熔断</strong>：下游持续失败时<strong>快速失败、不再调用</strong>，管的是<strong>下游健康</strong>。</li><li><strong>降级</strong>：失败已经发生后<strong>返回兜底结果</strong>（缓存值、默认值、简化逻辑），管的是<strong>用户体验</strong>。</li></ul><p>熔断器三态：<strong>Closed</strong> 正常放行并统计失败；失败数超阈值转 <strong>Open</strong>，请求直接失败；计时器到期转 <strong>Half-Open</strong>，放少量请求探测；探测成功回 Closed 并清计数，任一失败立即回 Open 并重启计时器。</p>' },
+      { h: '为什么三者必须分开说', html: '<p>面试里最常见的扣分点是把熔断说成限流。两者的判断输入完全不同：</p><ul><li>限流看的是<strong>我自己的负载</strong>（QPS、并发线程数、系统 CPU），我扛不住就拒，跟下游健康无关。</li><li>熔断看的是<strong>下游的错误率和响应时间</strong>，我自己很闲，但下游挂了，也要拒。</li></ul><p>降级更不一样，它是一种<strong>处理方式</strong>而不是一种触发条件。熔断了要降级、限流了要降级、超时了也要降级——降级是「接下来给用户什么」的答案。</p><p>所以正确的表述是：<strong>熔断/限流/超时是触发条件，降级是兜底动作</strong>。把降级和熔断并列成两种「机制」，逻辑上就错了。</p>' },
+      { h: '熔断器的三个状态与判定', html: '<p>Azure 架构中心的描述可以直接对应到实现：</p><ul><li><strong>Closed</strong>：请求正常路由到下游，代理维护最近失败计数。失败数在给定时间窗内超过阈值就转 Open，并启动计时器。<strong>失败计数器是基于时间的，会周期性自动重置</strong>——这样偶发失败不会累积到熔断。</li><li><strong>Open</strong>：请求立即失败并返回异常，不再调用下游。这段时间是留给下游恢复的。</li><li><strong>Half-Open</strong>：允许<strong>少量</strong>请求通过。成功则认为故障已修复，转回 Closed 并重置失败计数；任一请求失败则立刻回到 Open 并重启计时器。</li></ul><p>Half-Open 的存在理由官方说得很清楚：<strong>防止恢复中的服务被突然的请求洪水打垮</strong>。服务刚恢复时只能承受有限流量，一放全量就会二次超时、二次熔断。</p>' },
+      { h: 'Sentinel 的三种熔断策略（1.8 之后变了）', html: '<p>这里有个时效性问题：网上大量资料还在讲「平均 RT 连续 N 次超过阈值」这种老策略。Sentinel 官方文档明确写着，<strong>1.8.0 对熔断降级做了全新改进</strong>，现在的策略是三种：</p><ul><li><strong>慢调用比例</strong>：设一个最大允许 RT，超过即记为慢调用；统计窗口内请求数超过最小请求数、且慢调用比例超阈值就熔断。熔断时长后进入 HALF-OPEN，<strong>下一个请求的 RT 小于阈值就结束熔断</strong>，否则继续熔断。</li><li><strong>异常比例</strong>：窗口内请求数够多、异常比例超阈值就熔断，阈值范围 0.0～1.0。</li><li><strong>异常数</strong>：窗口内异常数超阈值就熔断。</li></ul><p>几个默认值可以背：<code>minRequestAmount</code> 默认 <strong>5</strong>（请求数不到这个值，异常率再高也不熔断），<code>statIntervalMs</code> 默认 <strong>1000ms</strong>。</p><p>还有一个容易忽略的点：<strong>异常降级只针对业务异常</strong>，对 Sentinel 自己的 <code>BlockException</code> 不生效——否则限流触发的异常会把熔断也点着，形成连环误判。</p>' },
+      { h: 'Hystrix 和 Sentinel 的本质差异', html: '<p>不是「新老工具」这么简单，两者的模型不同：</p><ul><li><strong>Hystrix</strong> 的核心是<strong>命令模式 + 舱壁隔离</strong>：把每次调用封装成命令，默认每个依赖一个独立线程池。下游慢只卡自己的池，隔离彻底；代价是线程上下文切换开销，而且要为每个依赖预估线程池大小。Hystrix 已停止开发，新项目不该再选。</li><li><strong>Sentinel</strong> 的核心是<strong>资源 + 滑动窗口统计 + 规则</strong>：不强制隔离，靠 QPS/线程数限流、慢调用比例熔断、系统自适应保护来做流量治理，规则可以动态推送。</li></ul><p>选型上一句话：老系统已经在 Hystrix 上、且只需要基础熔断，可以不动；新项目、需要热点参数限流或集群流控，选 Sentinel 或 Resilience4j。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>熔断阈值怎么定？</strong>先看历史数据：错误率阈值一般 50% 上下，慢调用 RT 取下游 P99 的 1.5～2 倍，统计窗口 10～60 秒，最小请求数别太小（否则一个请求失败就熔断）。</li><li><strong>熔断后一直不恢复怎么办？</strong>Half-Open 就是为此设计的：定时放一个探测请求。如果探测一直失败，说明下游确实没恢复，继续熔断是对的。</li><li><strong>熔断打开时返回什么？</strong>三种：默认值（推荐位为空）、缓存值（商品详情用旧快照）、降级页/提示。不要返回 null 让上游 NPE。</li><li><strong>限流放网关还是放服务内？</strong>都要。网关做粗粒度全局限流（防刷、防爬），服务内做细粒度保护（自己的线程池和 DB 容量）。只在网关限流，等于假设所有服务容量相同。</li><li><strong>Sentinel 和 Hystrix 能对比性能吗？</strong>能比，但「Sentinel 比 Hystrix 快多少」这类数字来自压测环境，换个场景就变，面试别背具体数值。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把熔断当限流：说「QPS 超过 1000 就熔断」，这是限流。</li><li>说「降级就是返回 null / 抛异常」，那叫失败，不叫降级。</li><li>把熔断和降级并列成两种机制，讲不清谁是触发、谁是动作。</li><li>Sentinel 还答「RT 连续 N 次」的老策略，1.8 之后已改为慢调用比例。</li><li>新项目还推荐 Hystrix（已停更），或者不知道 Resilience4j 是它的替代品。</li><li>忘了熔断器是<strong>按下游依赖（资源）</strong>维度的，不是按接口或按用户维度。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'CSDN - Spring Cloud 微服务面试高频题', url: 'https://blog.csdn.net/J_liaty/article/details/158349278', note: '把「什么是熔断、什么是降级」「Sentinel 核心概念与限流规则」「Sentinel 与 Resilience4j 对比」列为高频题' },
+      { title: '面试鸭 - Spring Cloud 基本组件有哪些', url: 'https://www.mianshiya.com/commentAll/1888868004603629569', note: '把熔断降级组件（Hystrix 已停更、Resilience4j、Sentinel）作为 Spring Cloud 组件表的必答一项' }
+    ],
+    refs: [
+      { title: 'Microsoft Azure Architecture Center - Circuit Breaker pattern', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker', supports: 'Closed/Open/Half-Open 三态定义与转换；失败计数器按时间窗自动重置；Half-Open 防止恢复中的服务被请求洪水打垮；打开状态可返回有意义的默认值而不是抛异常' },
+      { title: 'Sentinel 官方文档 - 熔断降级', url: 'https://sentinelguard.io/zh-cn/docs/circuit-breaking.html', supports: '1.8.0 起熔断策略改为慢调用比例/异常比例/异常数三种；HALF-OPEN 探测与结束条件；minRequestAmount 默认 5、statIntervalMs 默认 1000ms；异常降级仅针对业务异常，对 BlockException 不生效；熔断通常在调用端配置' },
+      { title: 'Sentinel 官方文档 - 流量控制', url: 'https://sentinelguard.io/zh-cn/docs/flow-control.html', supports: '限流按 QPS 或并发线程数统计，与熔断基于下游错误率的判定维度不同' }
+    ]
+  },
+  {
+    id: 'microservices-registry-discovery',
+    title: '服务注册与发现的原理？Nacos 和 Eureka 有什么区别？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:35',
+    read: 7,
+    hot: true,
+    tags: ['注册中心', 'Nacos', 'Eureka', 'CAP'],
+    summary: '注册是服务启动时上报地址并心跳续约，发现是消费者按服务名拉实例列表并本地缓存。Nacos 可选 AP/CP，Eureka 是 AP 且有自我保护。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>注册</strong>：服务启动时把自己的服务名、IP、端口写到注册中心，之后定期<strong>心跳续约</strong>；心跳断了就被剔除。<strong>发现</strong>：消费者不写死 IP，按服务名向注册中心拉取实例列表，<strong>缓存在本地</strong>，调用时自己选一个。</p><p>两种模型：<strong>客户端发现</strong>（消费者自己拉列表、自己做负载均衡，Eureka/Nacos 是这种）和<strong>服务端发现</strong>（消费者只认识一个网关或负载均衡器，由它转发，Nginx + Consul 是这种）。</p><p>Nacos 和 Eureka 最本质的差别：<strong>Nacos 支持 AP 和 CP 两种模式并按实例类型自动选</strong>（临时实例走 AP 的 Distro 协议，持久实例走 CP 的 JRaft），还内置配置中心；Eureka 只有 AP，靠客户端心跳，且带自我保护模式。</p>' },
+      { h: '四个动作，一个都不能少', html: '<p>把注册中心拆开看只有四件事，答题时按这个顺序说最清楚：</p><ul><li><strong>注册</strong>：启动时上报服务名、IP、端口、权重、元数据（版本、机房、灰度标签）。</li><li><strong>健康检查 / 续约</strong>：临时实例靠<strong>客户端定时心跳</strong>，持久实例靠<strong>服务端主动探测</strong>（TCP、HTTP、MySQL 等）。检查不通过的实例不再返回给调用方。</li><li><strong>订阅与推送</strong>：消费者首次拉全量，之后靠注册中心的变更推送或定时轮询更新。</li><li><strong>本地缓存</strong>：消费者把实例列表存在本地，注册中心短暂不可用时还能继续调用。这一条是「注册中心挂了会不会全站挂」的答案。</li></ul><p>还有一个常被忽略的能力：Nacos 的<strong>健康保护阈值</strong>。当健康实例占比低于这个阈值时，注册中心会把不健康的实例也返回——宁可分一点流量给可疑实例，也不让剩下那几台健康实例被压垮。这是注册中心层面自带的防雪崩设计。</p>' },
+      { h: 'Nacos 的 AP/CP 不是二选一，是按数据类型选', html: '<p>这一点答对的人不多。Nacos 官方把一致性模型按<strong>实例类型</strong>分开：</p><ul><li><strong>临时实例（ephemeral，默认）</strong>：客户端注册后要靠心跳续约，数据存内存，走自研的 <strong>Distro 协议</strong>（AP，最终一致）。选 AP 的理由是注册中心首先得可用——网络分区时哪怕列表稍旧，能返回可用实例就比拒绝服务强。</li><li><strong>持久实例（persistent）</strong>：不需要心跳，不会被自动摘除，实例宕机只标记为不健康，走 <strong>JRaft</strong>（CP，强一致）。适合数据库、MQ 这类基础设施的登记。</li></ul><p>为什么注册中心默认选 AP？因为<strong>可用性优先</strong>：分区时还能返回一份可能稍旧的实例列表，调用方大概率仍能成功；而 CP 要求集群过半节点可用才能工作，分区时直接拒绝服务。</p>' },
+      { h: 'Eureka 的自我保护不是 bug', html: '<p>Eureka 官方 wiki 写得很清楚：如果检测到<strong>大量已注册客户端以非优雅方式断开连接、同时待剔除</strong>，就会进入自我保护模式。<strong>默认开启，阈值是当前注册表的 15%</strong>——超过 15% 的实例在心跳失败后待剔除，就进入保护。</p><p>进入保护后，Eureka <strong>停止剔除所有实例</strong>，直到心跳数回到阈值以上，或者手动关掉保护（<code>eureka.enableSelfPreservation=false</code>，阈值对应 <code>eureka.renewalPercentThreshold</code>）。</p><p>设计动机原文说得很直白：<strong>避免灾难性网络事件把注册表数据清空，再传播给所有客户端</strong>。所以看到「Eureka 上有一堆下线实例还在」，第一反应不该是「有 bug」，而是「是不是触发了自我保护、网络是不是有问题」。</p>' },
+      { h: 'Nacos 与 Eureka 逐项对比', html: '<ul><li><strong>一致性模型</strong>：Eureka 只有 AP；Nacos 临时实例 AP（Distro）、持久实例 CP（JRaft）。</li><li><strong>健康检查</strong>：Eureka 靠客户端心跳续约；Nacos 临时实例心跳、持久实例支持 TCP/HTTP/MySQL 等多种服务端探测。</li><li><strong>配置中心</strong>：Eureka 不带，要另配 Spring Cloud Config；Nacos 内置配置管理并支持动态刷新，这是它被大量采用的主因。</li><li><strong>自我保护</strong>：Eureka 有；Nacos 没有同名机制，但有健康保护阈值，思路相近。</li><li><strong>社区状态</strong>：Eureka 处于维护状态；Nacos 持续演进，是 Spring Cloud Alibaba 的核心组件。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>服务下线后，消费者多久能感知？</strong>取决于三段延迟之和：心跳超时时间 + 注册中心剔除周期 + 消费者本地缓存刷新周期。所以是「秒级到几十秒」，不是实时。要更快就得靠主动通知（发版前先调下线接口）。</li><li><strong>注册中心整个挂了会怎样？</strong>已启动的服务还能继续调——消费者有本地缓存，只是新实例上线/下线感知不到。真正致命的是「新服务起不来」和「缓存在重启后丢失」。</li><li><strong>为什么消费者要缓存实例列表？</strong>一是减少注册中心压力（否则每次调用都查一次），二是容灾。缓存通常还要配一个「列表为空时不清空」的保护。</li><li><strong>临时实例和持久实例怎么选？</strong>业务微服务用临时实例（进程没了就该摘掉）；数据库、MQ 这类要人工确认下线的用持久实例。</li><li><strong>注册中心要不要做鉴权？</strong>要。内网也不安全，未鉴权的注册中心等于把服务拓扑和地址公开，还能被恶意注册顶掉流量。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 Eureka 的自我保护说成 bug 或缺陷，它是有意设计。</li><li>说「Nacos 是 AP 的」或「Nacos 是 CP 的」，正确说法是按实例类型和场景选。</li><li>忘了消费者本地缓存，得出「注册中心挂了就全站不可用」的错误结论。</li><li>把服务端发现和客户端发现讲反：Eureka/Nacos 客户端自己拉列表属于客户端发现。</li><li>认为心跳间隔越短越好，忽略频繁心跳带来的注册中心压力和网络开销。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '面试鸭 - Spring Cloud 基本组件（Eureka 和 Nacos 有什么区别）', url: 'https://www.mianshiya.com/commentAll/1888868004603629569', note: '把 CAP 模型、健康检查、配置中心、自我保护作为 Nacos/Eureka 对比的固定四列' },
+      { title: 'CSDN - Spring Cloud 微服务面试高频题', url: 'https://blog.csdn.net/J_liaty/article/details/158349278', note: '把「服务注册与发现」「Nacos、Eureka、Consul 对比」「服务下线消费者如何感知」列为注册中心必问' }
+    ],
+    refs: [
+      { title: 'Nacos 官方文档 - 概念', url: 'https://nacos.io/docs/latest/concepts/', supports: '服务注册中心、服务发现、实例、权重、健康检查的定义；健康检查不通过的实例不返回给调用方；健康保护阈值在健康实例占比过低时也返回不健康实例，避免剩余健康实例被压垮形成雪崩；配置快照用于注册中心不可用时的本地容灾' },
+      { title: 'Netflix Eureka Wiki - Server Self Preservation Mode', url: 'https://github.com/Netflix/eureka/wiki/Server-Self-Preservation-Mode', supports: '连续 3 次心跳失败视为非优雅终止；超过注册表 15% 实例处于待剔除状态时开启自我保护；保护期间停止剔除所有实例；默认开启；eureka.enableSelfPreservation 与 eureka.renewalPercentThreshold 配置项；目的是避免灾难性网络事件清空注册表' },
+      { title: 'Nacos 官方博客 - Nacos 的 Distro 一致性协议', url: 'https://nacos.io/blog/nacos-distro-mechanism', supports: '临时实例走 AP（Distro 最终一致、客户端心跳续约），持久实例走 CP（JRaft 强一致、不需心跳、宕机只标记不健康）；CP 需要过半节点可用才能工作' }
+    ]
+  },
+  {
+    id: 'microservices-gateway',
+    title: '网关的作用是什么？Spring Cloud Gateway 的工作原理？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:30',
+    read: 7,
+    hot: true,
+    tags: ['API网关', 'Spring Cloud Gateway', '断言', '过滤器'],
+    summary: '网关是外部流量的统一入口，收敛路由、鉴权、限流等横切关注点。Gateway 三件套：Route、Predicate、Filter，请求先匹配断言再走过滤器链。',
+    sections: [
+      { h: '30 秒速答', html: '<p>网关是<strong>所有外部请求的统一入口</strong>，把路由转发、鉴权、限流、协议适配、灰度、日志这些<strong>横切关注点</strong>从各个服务里收到一处。客户端只需要知道网关地址，不需要知道服务拓扑。</p><p>Spring Cloud Gateway 三个核心概念：<strong>Route</strong>（一个 id + 目标 URI + 一组断言 + 一组过滤器）、<strong>Predicate</strong>（匹配条件，如 Path、Header、Method）、<strong>Filter</strong>（在转发前后改请求和响应）。</p><p>处理流程：请求进来 → <strong>Handler Mapping 用断言匹配路由</strong> → 走该路由的过滤器链执行前置逻辑 → 代理转发到下游服务 → 响应回来再走过滤器后置逻辑。</p>' },
+      { h: '为什么必须有网关', html: '<p>没有网关时，每个服务都要各自实现鉴权、限流、跨域、日志、灰度，改一次规范要改 N 个服务；客户端还要维护一堆服务地址，服务一扩缩容客户端就崩。网关把这些问题收敛成一处：</p><ul><li><strong>路由与解耦</strong>：客户端只认 <code>/api/order/**</code> 这种路径，后端怎么拆、怎么扩缩容、换什么域名，客户端无感。</li><li><strong>统一鉴权</strong>：令牌校验、权限判断在入口做一次，内部服务只信任网关透传的身份信息。</li><li><strong>统一限流与防刷</strong>：在入口挡住明显异常流量，保护后面所有服务。</li><li><strong>灰度与灰度路由</strong>：按 Header、用户 ID、权重把流量导到新版本，不用改服务。</li><li><strong>协议与报文适配</strong>：外部 HTTPS/JSON 转内部协议，响应裁剪、字段脱敏。</li></ul>' },
+      { h: '三个概念到底是什么关系', html: '<p>官方定义很简洁，但三个词容易被答混：</p><ul><li><strong>Route（路由）</strong>：网关的基本构建块，由 <strong>ID、目标 URI、一组断言、一组过滤器</strong> 组成。<strong>断言聚合结果为真，这个路由才算匹配</strong>。</li><li><strong>Predicate（断言）</strong>：本质是一个返回布尔值的判断函数，输入是请求（WebFlux 版是 <code>ServerWebExchange</code>），可以匹配路径、方法、Header、Query、Cookie、Host、时间、权重等。可以多个断言用 and 组合。</li><li><strong>Filter（过滤器）</strong>：在<strong>转发下游之前或之后</strong>修改请求和响应。分两种：<strong>GatewayFilter</strong> 只作用于某个路由，<strong>GlobalFilter</strong> 作用于所有路由；两者会被合并成一条链，按 order 排序执行。</li></ul><p>一句话记：<strong>断言决定「去哪个路由」，过滤器决定「路上改什么」</strong>。</p>' },
+      { h: '完整请求流程', html: '<p>Spring 官方博客给的六步，按这个顺序背最稳：</p><ul><li>客户端向网关发起请求。</li><li>网关定义了多条路由，每条路由带若干断言，<strong>用断言把请求匹配到某条路由</strong>（比如按 URL 路径段或 HTTP 方法匹配）。</li><li>匹配成功后，<strong>依次执行该路由上所有过滤器的前置逻辑</strong>（加参数、加 Header、校验）。</li><li><strong>代理过滤器把请求转发到被代理的服务</strong>。</li><li>服务执行并返回响应。</li><li>网关收到响应，<strong>再依次执行各过滤器的后置逻辑</strong>（删掉不想暴露的响应头等），最后返回客户端。</li></ul><p>实现层面，Gateway 建立在 <strong>Spring WebFlux + Reactor</strong> 之上，是非阻塞的响应式模型；这是它和 Zuul 1.x 的结构性差别——Zuul 1.x 是同步阻塞的 Servlet 模型，一个请求占一个线程，高并发下线程数就是天花板。Netflix 官方把 Zuul 2 的这次改造称为「通往异步非阻塞系统」之路，也从侧面印证了 Zuul 1 的阻塞性质。</p>' },
+      { h: '场景与取舍', html: '<ul><li><strong>网关要不要做业务聚合？</strong>不要。把多个服务的返回拼装（BFF 那种）放在网关，会让网关变成最不敢改、最难测、最容易成为瓶颈的巨石。要聚合就单独做 BFF 层。</li><li><strong>动态路由怎么做？</strong>路由规则不要只写死在配置文件里。可以放到配置中心或用 <code>RouteDefinitionRepository</code> 从数据库读，配合刷新机制做到不重启就改路由。</li><li><strong>网关自己做限流还是交给服务？</strong>两层都要。网关按 IP、按 API 做粗粒度防刷；服务内部按自身容量做细粒度保护。只在网关限流等于假设所有服务容量一样。</li><li><strong>网关会不会成为单点？</strong>会，所以要无状态部署多实例 + 前面挂 SLB，并且网关里<strong>不能有本地会话和本地缓存</strong>，否则扩缩容和灰度都会出问题。</li><li><strong>和 Nginx 怎么分工？</strong>Nginx 做四层/七层的接入、TLS 卸载、静态资源、基础 WAF；Gateway 做业务路由、鉴权和灰度。两者不是替代关系。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>断言和过滤器有什么区别？</strong>断言只做判断，决定路由是否匹配；过滤器会改请求/响应，还能短路（不转发直接返回）。</li><li><strong>GlobalFilter 和 GatewayFilter 执行顺序怎么定？</strong>两者合并成一条链，按 <code>Ordered</code> 排序；<code>order</code> 越小越先执行前置、越晚执行后置。</li><li><strong>网关怎么传递用户身份？</strong>网关校验令牌后，把用户 ID、租户、权限放进内部 Header 或签名上下文透传给下游；<strong>下游必须校验来源</strong>，否则直接访问服务就能绕过网关。</li><li><strong>为什么网关读请求体要小心？</strong>请求体默认只能读一次，过滤器里读了要缓存（reset 或用缓存装饰器），否则下游拿不到 body。官方示例也专门提醒这会带来内存压力。</li><li><strong>网关怎么支持 WebSocket？</strong>Gateway 原生支持 ws/wss 路由，Zuul 1.x 不支持。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把业务逻辑塞进网关，最后网关变成不可维护的单体。</li><li>说 Gateway 基于 Servlet 阻塞模型（那是 Zuul 1.x）。</li><li>把断言和过滤器混为一谈，或者说不清 Route 由哪四部分组成。</li><li>网关做了鉴权却没把身份传给下游，或者下游不校验来源，等于留了绕过通道。</li><li>只讲「统一入口」，讲不出它收敛了哪些横切关注点、以及为什么不该做业务聚合。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'CSDN - Spring Cloud 微服务面试高频题（API 网关）', url: 'https://blog.csdn.net/J_liaty/article/details/158349278', note: '把「API 网关的作用」「Spring Cloud Gateway 工作原理」「网关如何实现灰度发布」列为网关必问' },
+      { title: 'JavaGuide - Spring Cloud Gateway 常见问题总结', url: 'https://github.com/jaydenRobert19930117/JavaGuide/blob/main/docs/distributed-system/spring-cloud-gateway-questions.md', note: '国内流传最广的 Gateway 流程与断言/过滤器解释，用于确认追问方向' }
+    ],
+    refs: [
+      { title: 'Spring 官方博客 - Creating a custom Spring Cloud Gateway Filter', url: 'https://spring.io/blog/2022/08/26/creating-a-custom-spring-cloud-gateway-filter', supports: '六步请求流程：客户端请求 → 断言匹配路由 → 执行过滤器前置逻辑 → 代理过滤器转发 → 服务执行 → 执行过滤器后置逻辑后返回；请求体只能读一次、读取会造成内存压力' },
+      { title: 'Spring Cloud Gateway - Glossary（4.1）', url: 'https://docs.spring.io/spring-cloud-gateway/reference/4.1/spring-cloud-gateway-server-mvc/glossary.html', supports: 'Route 由 ID、目标 URI、一组断言、一组过滤器组成，断言聚合为真才匹配；Predicate 输入是请求对象；Filter 可在转发前后修改请求与响应' },
+      { title: 'Spring Cloud Gateway - 项目首页', url: 'https://docs.spring.io/spring-cloud-gateway/reference/index.html', supports: 'Gateway 构建在 Spring 生态与 Project Reactor 之上，目标是路由 API 并提供安全、监控、弹性等横切关注点；提供 Server 与 ProxyExchange 两种形态' },
+      { title: 'Netflix Technology Blog - Zuul 2: The Netflix Journey to Asynchronous, Non-Blocking Systems', url: 'https://netflixtechblog.com/zuul-2-the-netflix-journey-to-asynchronous-non-blocking-systems-45947377fb5c', supports: 'Netflix 官方把 Zuul 2 的演进定义为走向异步非阻塞系统，反证 Zuul 1 是同步阻塞模型' }
+    ]
+  },
+  {
+    id: 'microservices-distributed-transaction',
+    title: '跨服务事务怎么保证？Seata 的 AT 模式原理是什么？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:25',
+    read: 8,
+    hot: true,
+    tags: ['分布式事务', 'Seata', 'AT模式', '全局锁', 'undo_log'],
+    summary: 'AT 是自动补偿的两阶段：一阶段业务 SQL 和 undo_log 同一个本地事务提交并释放本地锁，二阶段提交异步删日志、回滚用日志生成反向 SQL。',
+    sections: [
+      { h: '30 秒速答', html: '<p>跨服务事务没有免费方案，主流四条路：<strong>2PC/XA</strong>（强一致但同步阻塞、协调者单点）、<strong>TCC</strong>（业务侵入，要写 Try/Confirm/Cancel 三个接口）、<strong>Saga</strong>（长事务，正向本地事务 + 反向补偿）、<strong>本地消息表 / 事务消息</strong>（最终一致，靠重试和对账兜底）。</p><p><strong>Seata AT 的定位是「不用改业务代码的自动补偿两阶段」</strong>：一阶段把<strong>业务 SQL 和 undo_log 写在同一个本地事务里提交</strong>，同时释放本地锁和连接；二阶段如果是提交，异步批量删 undo_log；如果是回滚，就用 undo_log 里的前后镜像<strong>生成反向 SQL</strong> 补偿。</p><p>一句话区别：<strong>它不靠「所有节点预提交成功」来保证原子性，而是允许已提交的节点被补偿回滚</strong>。</p>' },
+      { h: '三个角色先分清', html: '<ul><li><strong>TC（Transaction Coordinator，事务协调者）</strong>：独立部署的 Seata Server，维护全局事务和分支事务的状态，负责驱动全局提交或回滚。</li><li><strong>TM（Transaction Manager，事务管理器）</strong>：在业务发起方，负责<strong>开启</strong>一个全局事务、最后<strong>发起</strong>全局提交或回滚（对应 <code>@GlobalTransactional</code>）。</li><li><strong>RM（Resource Manager，资源管理器）</strong>：在每个参与事务的服务里，管理分支事务和本地资源，负责注册分支、上报状态、执行二阶段的提交或回滚。</li></ul><p>记法：<strong>TM 决定「开始和结束」，TC 记录「进展」，RM 干「具体活」</strong>。</p>' },
+      { h: '一阶段到底做了什么', html: '<p>官方文档把 AT 一阶段拆成很具体的几步，答这题能背出流程就是加分：</p><ul><li>解析 SQL：知道是 update、操作哪张表、where 条件是什么。</li><li>查出<strong>前镜像</strong>（before image）：按 where 条件定位将被修改的行。</li><li>执行真正的业务 update。</li><li>按主键查出<strong>后镜像</strong>（after image）。</li><li>把前后镜像、SQL 类型、表名等组装成回滚日志，<strong>插入 undo_log 表</strong>。</li><li>本地提交之前，先向 TC <strong>申请这条记录的全局锁</strong>。</li><li>把业务更新和 undo_log 插入放在<strong>同一个本地事务</strong>里提交，随后释放本地锁和连接。</li><li>把执行结果上报给 TC。</li></ul><p>关键点在第 7 步：<strong>业务数据和回滚日志同生共死</strong>。只要本地事务提交了，回滚日志就一定在，这是后续能补偿的前提。</p>' },
+      { h: '全局锁解决的是脏写', html: '<p>为什么一阶段提交前必须拿全局锁？因为一阶段已经<strong>释放了本地锁</strong>——如果不加全局锁，另一个全局事务可以立刻改同一行，前一个事务回滚时就覆盖掉了别人的写，这就是脏写。</p><p>官方给的规则很清楚：<strong>提交本地事务前必须获得全局锁，拿不到就不应该提交</strong>；会重试多次，但有超时，超时则回滚本地事务并释放本地锁。</p><p>官方还举了一个经典死结：tx1 想全局回滚，需要拿本地锁去还原数据，但本地锁被 tx2 持有；tx2 想提交，需要拿全局锁，而全局锁在 tx1 手里。靠<strong>tx2 拿全局锁超时 → tx2 回滚并释放本地锁 → tx1 拿到本地锁完成回滚</strong>来解开。所以全局锁本质是「用等待换一致性」。</p>' },
+      { h: '一个必须答对的点：AT 默认不是读已提交', html: '<p>这是 Seata 官方文档里最容易被忽略的一句：本地数据库隔离级别是读已提交或以上，但<strong>全局事务的默认隔离级别是「读未提交」</strong>。</p><p>原因很直接：一阶段就提交并释放了本地锁，别的全局事务能读到它未全局提交的数据。如果业务要求全局读已提交，Seata 的做法是给 <code>SELECT FOR UPDATE</code> 加全局锁——查询会阻塞到拿到全局锁为止，此时说明对方已经全局提交。而且为了性能，<strong>只对 <code>SELECT FOR UPDATE</code> 做代理，普通 SELECT 不管</strong>。</p><p>所以面试时被问「AT 能做到读已提交吗」，正确答法是：默认读未提交，需要读已提交就得用 <code>SELECT FOR UPDATE</code>，代价是阻塞。</p>' },
+      { h: '二阶段：提交和回滚不是对称的', html: '<ul><li><strong>提交</strong>：收到 TC 的提交请求后<strong>放进工作队列，立刻返回成功</strong>，然后异步批量删除 undo_log。所以提交路径非常轻——这也是 AT 比 XA 快的主要原因：XA 的提交要等所有参与者确认。</li><li><strong>回滚</strong>：开本地事务 → 按 XID 和 Branch ID 查出 undo_log → <strong>校验后镜像与当前数据是否一致</strong>（不一致说明数据被事务外的操作改过，要走不同策略）→ 用前镜像生成反向 SQL 执行 → 提交并上报结果。</li></ul><p>校验这一步很关键：它挡的是「别人绕过 Seata 改了这行数据」。如果不校验直接反向覆盖，就把别人的修改悄悄抹掉了。</p>' },
+      { h: '怎么选：AT / TCC / Saga / 消息表', html: '<ul><li><strong>AT</strong>：关系库、能建 undo_log 表、<strong>不想改业务代码</strong>。适合大多数内部业务。注意它只对支持本地 ACID 的关系库 + JDBC 访问有效。</li><li><strong>TCC</strong>：要跨异构资源（缓存、外部接口、非事务存储），或者对隔离性要求更高。<strong>代价是三个接口都要自己写，还要处理空回滚、悬挂、幂等</strong>。</li><li><strong>Saga</strong>：长流程、参与者是外部公司或遗留系统、没法提供 TCC 三接口。官方也写明它的<strong>缺点是不保证隔离性</strong>。</li><li><strong>本地消息表 / 事务消息</strong>：只需要最终一致，能接受延迟。业务和消息在同一个本地事务里落库，再异步投递 + 重试 + 对账。</li></ul><p>选型的一句话判断：<strong>能不能容忍中间态被看到</strong>。不能容忍，就别指望 AT/Saga 给你强隔离，要么用 XA，要么在业务上把中间态设计成合法状态（比如「处理中」）。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>AT 和 2PC 有什么区别？</strong>2PC 是数据库层的 XA，一阶段只 prepare 不提交、持有锁直到二阶段；AT 一阶段<strong>直接提交并释放本地锁</strong>，靠全局锁 + undo_log 事后补偿，所以性能好但隔离性弱。</li><li><strong>全局锁会不会成为瓶颈？</strong>会。热点行（比如库存）上的全局锁会把并发串行化，这是 AT 的主要性能代价。解决办法是业务上避免热点、拆分库存行，或者改用 TCC/消息方案。</li><li><strong>undo_log 能回滚 DDL 吗？</strong>不能。它靠前后镜像生成反向 DML，建表、改字段这类操作无法回滚。</li><li><strong>一阶段就提交了，回滚会不会冲掉别人的数据？</strong>靠全局锁 + 回滚前的镜像校验双重保护：前者阻止并发全局事务写同一行，后者发现「数据被别人改过」。</li><li><strong>Seata 需要改业务代码吗？</strong>AT 模式业务代码几乎不用改，但<strong>数据源必须被 Seata 的 DataSourceProxy 代理</strong>，否则拦截不到 SQL、也生成不了 undo_log。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说 AT 是强一致。它是最终一致，且默认读未提交。</li><li>说 undo_log 什么都能回滚（DDL、外部接口调用都不行）。</li><li>把 TM 和 TC 搞混，或者答不出 RM 在谁那里。</li><li>忽略全局锁，把 AT 说成「无锁高性能」。一阶段释放的是本地锁，全局锁还在。</li><li>说「用了 Seata 就不用管幂等」——回滚和重试都可能重复执行，接口仍要幂等。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'SpringCloud 面试备战指南 - Seata AT 模式原理', url: 'https://songfayuan.blog.csdn.net/article/details/146490653', note: '用「一阶段业务数据和 undo_log 同本地事务提交、二阶段成功删日志失败反向补偿」概括 AT，是网上最普遍的答法' },
+      { title: 'CSDN - Spring Cloud 微服务面试高频题（分布式事务）', url: 'https://blog.csdn.net/J_liaty/article/details/158349278', note: '把「分布式事务为什么需要」「Seata 三种模式」「TCC 幂等」「分布式事务选型」列为必问' }
+    ],
+    refs: [
+      { title: 'Apache Seata 官方文档 - What Is Seata（AT Mode / Work process）', url: 'https://seata.apache.org/docs/overview/what-is-seata/', supports: '一阶段 8 步流程（解析 SQL、查前镜像、执行 update、查后镜像、插 undo_log、申请全局锁、同本地事务提交、上报 TC）；二阶段提交异步批量删 undo_log、回滚按前镜像生成反向 SQL 并先校验后镜像；全局锁提交前必须获得、拿不到不提交、重试有超时；全局事务默认隔离级别为读未提交，需读已提交时对 SELECT FOR UPDATE 加全局锁；Saga 不保证隔离性；TCC 需自定义三阶段逻辑' },
+      { title: 'Apache Seata 官方文档 - AT Mode', url: 'https://seata.apache.org/docs/user/mode/at/', supports: 'AT 是非侵入式方案，通过数据源代理插入回滚日志与检查全局锁；一阶段提交业务数据与回滚日志并释放本地锁和连接资源；二阶段异步提交、回滚靠一阶段日志补偿' },
+      { title: 'microservices.io - Pattern: Database per service', url: 'https://microservices.io/patterns/data/database-per-service.html', supports: '跨服务事务用 Saga 实现最终一致，分布式事务因 CAP 最好避免' }
+    ]
+  },
+  {
+    id: 'microservices-openfeign',
+    title: 'OpenFeign 的原理是什么？它怎么做负载均衡？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:20',
+    read: 6,
+    hot: false,
+    tags: ['OpenFeign', '声明式调用', '负载均衡', 'Spring Cloud'],
+    summary: '接口 + 注解，启动时生成代理，方法调用被翻译成 HTTP 请求，服务名经负载均衡换成实例地址。本质仍是同步阻塞的 HTTP 调用。',
+    sections: [
+      { h: '30 秒速答', html: '<p>OpenFeign 是<strong>声明式的 HTTP 客户端</strong>：你只写一个接口加 <code>@FeignClient</code>，启动时框架扫描并<strong>为每个接口生成代理对象</strong>；调用方法时，代理把「方法 + 注解」翻译成 HTTP 请求（契约解析注解、编码器序列化参数），再把响应反序列化成返回值。</p><p>负载均衡发生在「服务名换成实例地址」这一步：注解里的 <code>value/name</code> 被用来创建一个 <strong>Spring Cloud LoadBalancer 客户端</strong>，从注册中心拿到实例列表后按策略选一个。如果注解里写了 <code>url</code>，就<strong>直接用这个地址，不走负载均衡</strong>。</p><p>要记住它的本质：<strong>写法像本地调用，实际仍是同步阻塞的 HTTP 调用</strong>，网络开销、超时、重试一个都少不了。</p>' },
+      { h: '代理是怎么生成的', html: '<p>三个动作就够解释「为什么接口没有实现类也能调」：</p><ul><li><strong>扫描注册</strong>：启动时扫描带 <code>@FeignClient</code> 的接口（或 <code>@EnableFeignClients</code> 指定的包），把每个接口注册成一个 Feign 客户端定义。</li><li><strong>生成代理</strong>：为接口创建动态代理对象，代理里持有方法到「请求模板」的映射——这部分由 Feign 的 <code>Contract</code> 解析 Spring MVC 注解完成（<code>@GetMapping</code>、<code>@PathVariable</code>、<code>@RequestParam</code> 等）。</li><li><strong>调用翻译</strong>：调用方法时，代理按模板拼 URL、用编码器把参数写进 body 或 query，发 HTTP 请求，再用解码器把响应转成返回类型。</li></ul><p>所以它的核心不是「RPC 魔法」，而是<strong>注解解析 + 动态代理 + HTTP 客户端</strong>三件套。真正发请求的 Client 可以是默认实现，也可以是 Apache HttpClient 5 或 OkHttp。</p>' },
+      { h: '负载均衡到底发生在哪', html: '<p>官方文档写得很明确，分三种情况：</p><ul><li><strong>注解里有 <code>url</code></strong>：直接按这个地址请求，<strong>不做负载均衡</strong>。</li><li><strong>url 在配置文件里</strong>：按配置的地址请求，同样不做负载均衡。</li><li><strong>都没有，只有 <code>name</code></strong>：<strong>按 name 做负载均衡</strong>——name 被用来创建 LoadBalancer 客户端，也从注册中心按这个 serviceId 查实例。</li></ul><p>官方还写了一句容易忽略的话：<strong>以前用 url 时 name 可以省，现在 name 是必填的</strong>。所以升级时看到「必须指定 name」的报错，就是这个原因。</p><p>类路径上有 Spring Cloud LoadBalancer 时，用的是 <code>FeignBlockingLoadBalancerClient</code>；没有就用 Feign 默认客户端（不做服务发现）。</p>' },
+      { h: '熔断不是自带的，必须显式打开', html: '<p>官方原文的条件是「<strong>类路径上有 Spring Cloud CircuitBreaker，并且 <code>spring.cloud.openfeign.circuitbreaker.enabled=true</code></strong>」时，Feign 才会给所有方法包上熔断器。这个条件在源码里是 <code>@ConditionalOnProperty(havingValue = "true")</code> 且没有 <code>matchIfMissing</code>，也就是<strong>默认不开启</strong>。</p><p>打开之后，<code>@FeignClient</code> 的 <code>fallback</code> 属性才有意义：它指定的类必须在容器里注册成 Bean；需要拿到触发原因时用 <code>fallbackFactory</code>。</p><p>很多人答「Feign 自带熔断降级」，在 Spring Cloud 2020 之后是不准确的——Hystrix 被移除后，熔断能力来自外部实现（Resilience4j、Sentinel），Feign 只是把它接进来。</p>' },
+      { h: '一个时效性事实：这个项目已 feature-complete', html: '<p>Spring Cloud 2022.0.0 的发布说明里明确宣布 <strong>Spring Cloud OpenFeign 进入 feature-complete 状态</strong>，之后只修 bug、偶尔合入小型社区 PR，官方<strong>建议迁移到 Spring Framework 的 HTTP Service Clients</strong>。</p><p>这不影响你现在项目里的 Feign 继续用，但面试时如果能说出「Feign 已进入维护状态，官方推荐迁移」，会明显区别于只会背用法的人。同类信号还有 Hystrix 停更、Ribbon 被 LoadBalancer 替代——<strong>Spring Cloud Netflix 那一套整体在退场</strong>。</p>' },
+      { h: '场景与取舍', html: '<ul><li><strong>Feign vs RestTemplate</strong>：Feign 声明式、代码干净、天然集成负载均衡和熔断；RestTemplate 灵活但要手写 URL 和类型转换。服务间调用多就选 Feign 风格。</li><li><strong>Feign vs Dubbo/gRPC</strong>：Feign 是 HTTP + JSON，通用、易调试、跨语言友好，但序列化开销和延迟比二进制协议高；Dubbo/gRPC 性能好、支持长连接和流式，但耦合框架、调试成本高。内部高频调用可以考虑后者。</li><li><strong>超时重试配在哪一层</strong>：Feign 自己有 connectTimeout/readTimeout，LoadBalancer 有重试，网关也可能有重试。<strong>多层都配就会叠加</strong>，按 SRE 的算式会被放大成几十次。原则是只在<strong>一个</strong>合适的层重试。</li><li><strong>什么时候不该用 Feign</strong>：大文件上传下载（要读进内存）、流式响应、需要长连接或服务端推送的场景，用底层 HTTP 客户端更合适。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>Feign 和 RestTemplate 的本质区别？</strong>都是 HTTP 客户端，差别在编程模型：Feign 用接口 + 注解声明，RestTemplate 用代码拼装。</li><li><strong>Feign 怎么传 Header / Token？</strong>用 <code>RequestInterceptor</code> 统一加，比在每个方法上写 <code>@RequestHeader</code> 干净。</li><li><strong>Feign 能传文件吗？</strong>要额外的 encoder（form 编码），而且会把文件读进内存，大文件不建议。</li><li><strong>服务名解析失败报什么错？</strong>通常是找不到实例（<code>No instances available</code>）或 name 没配对，先查注册中心里服务名是否一致、实例是否健康。</li><li><strong>Feign 是 RPC 框架吗？</strong>不是。它是 HTTP 客户端封装，协议还是 HTTP/JSON，只是调用写法像 RPC。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说 Feign 自带熔断，不知道要显式开 <code>spring.cloud.openfeign.circuitbreaker.enabled</code>。</li><li>说 Feign 是 RPC 框架或者「比 HTTP 快」，它底层就是 HTTP。</li><li>以为写了 <code>url</code> 还会走负载均衡（实际不会）。</li><li>Feign、LoadBalancer、网关三层都配重试，制造重试风暴。</li><li>不知道 OpenFeign 已 feature-complete，还在说它是「Spring Cloud 官方推荐的调用方式」。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'CSDN - Spring Cloud 微服务面试高频题（服务通信）', url: 'https://blog.csdn.net/J_liaty/article/details/158349278', note: '把「OpenFeign 的原理」「Feign 超时如何配置」「负载均衡策略有哪些」列为服务通信必问' },
+      { title: '面试鸭 - Spring Cloud 基本组件（声明式 HTTP 服务间调用 OpenFeign）', url: 'https://www.mianshiya.com/commentAll/1888868004603629569', note: '把 OpenFeign 定位为「声明式 HTTP 服务间调用」，与 Ribbon/LoadBalancer 的负载均衡职责分开' }
+    ],
+    refs: [
+      { title: 'Spring Cloud OpenFeign 官方参考文档', url: 'https://docs.spring.io/spring-cloud-openfeign/reference/spring-cloud-openfeign.html', supports: '@FeignClient 的 value/name 用于创建 LoadBalancer 客户端并对应 serviceId；有 url 时不做负载均衡；name 现在是必填；类路径有 LoadBalancer 时使用 FeignBlockingLoadBalancerClient；开启 circuitbreaker.enabled 才会给方法包熔断器，fallback 需注册为 Bean；connectTimeout 与 readTimeout 的语义' },
+      { title: 'Spring Cloud OpenFeign 项目首页（feature-complete 公告）', url: 'https://docs.spring.io/spring-cloud-openfeign/reference/index.html', supports: '自 Spring Cloud 2022.0.0 起项目进入 feature-complete，只修 bug 与小 PR，官方建议迁移到 Spring Framework 的 HTTP Service Clients' },
+      { title: 'spring-cloud-openfeign 源码 FeignAutoConfiguration', url: 'https://github.com/spring-cloud/spring-cloud-openfeign/blob/main/spring-cloud-openfeign-core/src/main/java/org/springframework/cloud/openfeign/FeignAutoConfiguration.java', supports: '熔断 targeter 配置类的条件是 @ConditionalOnProperty(value = "spring.cloud.openfeign.circuitbreaker.enabled", havingValue = "true")，无 matchIfMissing，即默认不启用' }
+    ]
+  },
+  {
+    id: 'microservices-tracing',
+    title: '微服务线上问题怎么排查？链路追踪的原理是什么？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:15',
+    read: 6,
+    hot: false,
+    tags: ['链路追踪', 'TraceId', 'Span', '可观测性'],
+    summary: '每次请求分配全局唯一的 TraceId，每个环节生成 Span 记录父子关系，靠请求头透传上下文，后端按 TraceId 拼成一棵树。',
+    sections: [
+      { h: '30 秒速答', html: '<p>单体看一台机器的日志就够了，微服务下一次请求跨五六个服务，本地日志串不起来。链路追踪的做法是：给每次请求分配一个<strong>全局唯一的 TraceId</strong>，每个环节生成一个 <strong>Span</strong>（SpanId + parentId + 开始结束时间），通过<strong>请求头把上下文透传</strong>给下游，各服务上报后由后端按 TraceId <strong>拼成一棵树</strong>。</p><p>三个概念一句话：<strong>Trace 是一次请求的完整路径，Span 是路径上的一个工作单元，Context Propagation（上下文传播）是把它们串起来的关键</strong>。</p><p>排查问题时的顺序是：先看链路上哪一段耗时最长或报错，再下钻到那段的服务日志和指标。<strong>链路负责定位，日志负责细节，指标负责趋势</strong>，三者缺一不可。</p>' },
+      { h: 'Trace 和 Span 到底是什么', html: '<p>OpenTelemetry 的定义可以直接搬：</p><ul><li><strong>Trace</strong>：一个请求在应用中的路径，回答「这次请求都经过了什么」。</li><li><strong>Span</strong>：一个工作单元或操作，是 Trace 的组成块。它包含名称、<strong>父 Span ID</strong>（根 Span 为空）、开始与结束时间、Span Context、属性、事件、状态。</li><li><strong>同一个 Trace 的所有 Span 共享同一个 <code>trace_id</code></strong>，靠 <code>parent_id</code> 表达层级。根 Span 有 trace_id 但没有 parent_id，子 Span 的 parent_id 等于父 Span 的 span_id。</li></ul><p>官方还有一句很实用的类比：每个 Span 看起来像一条结构化日志——<strong>Trace 就是一组带上下文、关联关系、层级结构的结构化日志</strong>，只不过这些日志来自不同进程、不同机器、不同机房。</p><p>Span 还有 <strong>SpanKind</strong> 之分：<code>Client</code>（发出的远程调用）、<code>Server</code>（收到的请求）、<code>Internal</code>（进程内操作）、<code>Producer</code> / <code>Consumer</code>（消息生产与消费）。这个分类决定了后端怎么拼树：<strong>Server Span 的父通常是对端的 Client Span，Consumer Span 的父一定是 Producer Span</strong>。</p>' },
+      { h: '上下文传播才是分布式追踪的核心', html: '<p>OpenTelemetry 文档里有一句判断可以直接背：<strong>Context Propagation 是让分布式追踪成为可能的核心概念</strong>——有了它，Span 才能跨进程关联并组装成一条 Trace。</p><p>落到实现上就三件事：</p><ul><li><strong>注入（inject）</strong>：发起调用前，把当前 Span Context（trace_id、span_id、采样标记等）写进请求头或消息头。</li><li><strong>提取（extract）</strong>：被调方收到请求，从头部读出上下文，作为自己新建 Span 的父。</li><li><strong>透传</strong>：中间件（网关、消息队列、线程池）不能把上下文弄丢。</li></ul><p>最容易出问题的是第三点。<strong>跨线程会丢上下文</strong>：主线程创建的 Span 不会自动传到线程池里，需要显式包装任务（或让框架的装饰器帮你传）。异步编程、响应式流、消息消费都是重灾区。很多「链路断了」的排查，根因就是这里。</p>' },
+      { h: '为什么要采样，怎么采', html: '<p>全量上报在流量大的系统里成本扛不住：一个请求十几个 Span，QPS 上万就是每秒十几万条记录，存储和网络都吃不消。所以生产环境必须采样。</p><p>两类策略的区别值得讲清：</p><ul><li><strong>头部采样</strong>：在请求入口就按比例决定「这条链路要不要记」，后续所有服务按上下文里的采样标记统一执行。实现简单、开销小，缺点是<strong>事先不知道这条链路会不会出错</strong>，可能把关键的慢请求采掉了。</li><li><strong>尾部采样</strong>：先把 Span 缓存在收集端，等整条链路结束后再按条件（是否有错误、是否超过阈值）决定保留。能保住异常和慢链路，代价是需要缓冲和更复杂的收集架构。</li></ul><p>实践建议：默认低比例头部采样（如 1%～10%）保证大盘有数据，同时对<strong>错误和超时强制采样</strong>，或者在收集端做尾部采样。</p>' },
+      { h: '场景与取舍', html: '<ul><li><strong>埋点方式</strong>：SDK 自动埋点（对 HTTP 客户端、JDBC、消息中间件自动加 Span）覆盖广、接入快；手动埋点用于业务关键路径。全手动成本高、全自动容易产生大量噪音 Span，实际是两者结合。</li><li><strong>侵入性</strong>：SDK 方案要引依赖、改启动参数；字节码增强方案（如 SkyWalking 的 agent）无侵入但要挂 agent、升级 JDK 时偶有兼容问题。选哪个取决于团队能不能推动改代码。</li><li><strong>成本</strong>：链路数据的存储成本远高于指标。所以<strong>保留期通常比日志短</strong>，只留聚合和异常样本。</li><li><strong>和日志的关系</strong>：日志里打上 trace_id 和 span_id，才能从链路一跳跳到具体日志。这一条如果没做，链路追踪的价值会砍半。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>TraceId 怎么跨服务传？</strong>放在请求头里透传。W3C 的 Trace Context 规范定义了两个标准头：<code>traceparent</code> 携带四个字段（版本、trace-id、parent-id、trace-flags），是定长、便于快速解析的；<code>tracestate</code> 用来放厂商自定义的键值对。规范明确要求：<strong>哪怕只依赖 tracestate 里的自有信息，每个追踪工具也必须正确设置 traceparent</strong>。用标准格式的好处是跨厂商、跨语言都能接。</li><li><strong>异步和消息队列怎么串起来？</strong>生产消息时把上下文写进消息头，消费端提取后作为父 Span。注意 MQ 的「生产」和「消费」是两个 SpanKind，链路会在中间断开一次再连上，所以后端要按 Producer/Consumer 关系拼。</li><li><strong>链路里某一段没有 Span 怎么办？</strong>先确认那一段有没有接入（依赖没被自动埋点）、上下文有没有在线程池/异步回调里丢失、采样是否把它采掉了。</li><li><strong>只有 TraceId 没有链路系统，能排查吗？</strong>能，但要靠日志聚合按 TraceId 搜索，效率低很多，也看不到耗时分布。</li><li><strong>链路追踪能替代日志吗？</strong>不能。链路给的是「哪一段慢/错」，日志给的是「为什么错」，异常堆栈、业务参数都在日志里。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只说「加一个 TraceId 打印到日志」，讲不出 Span 的父子关系和上下文传播。</li><li>忽略跨线程和异步场景的上下文丢失，这是链路断裂最常见的原因。</li><li>认为链路追踪可以全量上报，不谈采样和成本。</li><li>把链路追踪和日志系统混为一谈，或者认为有了链路就不用看日志。</li><li>日志里不打 trace_id，导致链路和日志两张皮。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'CSDN - Spring Cloud 微服务面试高频题（实战场景）', url: 'https://blog.csdn.net/J_liaty/article/details/158349278', note: '把「如何排查慢接口」「链路追踪」列入实战加分题' },
+      { title: 'SpringCloud 面试备战指南（Sleuth TraceId / SpanId）', url: 'https://songfayuan.blog.csdn.net/article/details/146490653', note: '用「Trace ID 全链路共享、Span ID 标识单个操作并形成树状结构」概括链路追踪，是网上主流答法' }
+    ],
+    refs: [
+      { title: 'OpenTelemetry 官方文档 - Traces', url: 'https://opentelemetry.io/docs/concepts/signals/traces/', supports: 'Trace 是请求在应用中的路径；Span 是工作单元，包含名称、父 Span ID、起止时间、Span Context、属性、事件、状态；同一 Trace 共享 trace_id，根 Span 无 parent_id；Span 像带上下文与层级的结构化日志；SpanKind 分 Client/Server/Internal/Producer/Consumer，Server Span 的父常是远程 Client Span，Consumer 的父一定是 Producer；Context Propagation 是分布式追踪的核心' },
+      { title: 'W3C Trace Context Recommendation', url: 'https://www.w3.org/TR/trace-context/', supports: '定义 traceparent 与 tracestate 两个标准 HTTP 头；traceparent 四个字段为 version、trace-id、parent-id、trace-flags，定长便于快速解析；即使只依赖自有信息也必须正确设置 traceparent；目的是解决多厂商环境下追踪链路无法关联与传播的问题' }
+    ]
+  },
+  {
+    id: 'microservices-config-center',
+    title: '为什么需要配置中心？动态刷新是怎么实现的？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:10',
+    read: 6,
+    hot: false,
+    tags: ['配置中心', 'Nacos', '动态刷新', 'RefreshScope'],
+    summary: '配置集中管理、按环境隔离、可回滚可审计。动态刷新靠变更通知加作用域重建：RefreshScope 的 Bean 在下次被调用时新建，占位符重新求值。',
+    sections: [
+      { h: '30 秒速答', html: '<p>配置中心解决四件事：<strong>集中管理</strong>（不用去每台机器改文件）、<strong>环境与租户隔离</strong>、<strong>版本与回滚</strong>、<strong>权限与审计</strong>。最直接的收益是<strong>改配置不用重启服务</strong>。</p><p>动态刷新的机制分两半：<strong>变更怎么通知到客户端</strong>（客户端监听 + 服务端在配置变化时通知），和<strong>通知到了怎么让 Bean 生效</strong>——放进 refresh 作用域的 Bean 是<strong>懒初始化的</strong>，刷新时它的实例被销毁，<strong>下一次方法调用时才用新的配置重新创建</strong>。</p><p>关键结论：<strong>只有被刷新作用域管理的 Bean 才会拿到新值</strong>，普通单例 Bean 注入的是旧值。</p>' },
+      { h: '不用配置中心有什么问题', html: '<ul><li><strong>改一个参数要发版</strong>：限流阈值、开关、超时时间这类运行期参数，改一次走一遍发布流程，故障时根本来不及。</li><li><strong>配置散落</strong>：几十个服务、每个服务多环境多实例，配置文件版本不一致，出问题先怀疑「你那台是不是旧配置」。</li><li><strong>没有审计</strong>：谁在什么时候把生产库地址改了，查不到。</li><li><strong>无法灰度</strong>：想只对部分实例生效某个参数，只能手工改机器。</li></ul><p>还有一条常被忽略的：<strong>敏感配置</strong>（数据库密码、密钥）不该明文躺在代码仓库里，配置中心至少能做权限隔离和加密存储。</p>' },
+      { h: 'Nacos 的三层模型', html: '<p>搞清楚寻址维度，才知道「为什么改了一个配置会影响哪些服务」：</p><ul><li><strong>Namespace（命名空间）</strong>：租户粒度的隔离，最常用于区分环境（dev / test / prod）。<strong>不同命名空间下可以有相同的 Group 和 Data ID</strong>，这是环境隔离的基础。</li><li><strong>Group（分组）</strong>：同一命名空间内再分组，默认 <code>DEFAULT_GROUP</code>。常用于区分「同一类配置的不同用途」，比如数据库配置和 MQ 配置。</li><li><strong>Data ID（配置集 ID）</strong>：一个配置文件就是一个配置集，通常按应用名或类包名命名保证唯一。</li></ul><p>所以定位一份配置是<strong>三元组</strong>：Namespace + Group + Data ID，少一个都可能读错。</p>' },
+      { h: '客户端连不上配置中心还能启动吗', html: '<p>这是面试里区分「用过」和「配过」的问题。Nacos 官方给了明确机制：<strong>客户端 SDK 会在本地生成配置快照</strong>，当客户端无法连接 Nacos Server 时，<strong>可以用本地快照撑住</strong>。官方把它类比成 Git 的本地 commit，也类比成缓存，但特别说明它<strong>没有过期（expiration）的概念</strong>。</p><p>实践上有两种策略要选：</p><ul><li><strong>快速失败</strong>：拿不到远程配置就启动失败，避免用错误配置跑起来。</li><li><strong>降级启动</strong>：用本地快照或本地兜底配置启动，保证可用性。</li></ul><p>怎么选看配置的性质：数据库连接、序列化协议这类错了会写坏数据的，应该快速失败；日志级别、开关这类错了只是体验差的，可以降级启动。</p>' },
+      { h: '动态刷新到底怎么生效', html: '<p>分两步看，很多人只答第一步。</p><p><strong>第一步：变更通知到客户端。</strong>客户端启动时拉取配置并注册监听，服务端在配置变更时通知客户端；客户端收到后更新 Environment 并发布环境变更事件。</p><p><strong>第二步：让 Bean 用上新值。</strong>这一步才是关键，Spring Cloud 的 <code>RefreshScope</code> 源码注释写得很清楚：<strong>它是一个允许 Bean 在运行期被动态刷新的 Scope</strong>；某个 Bean 被刷新后，<strong>下一次被访问（执行方法）时才创建新实例</strong>；生命周期回调会照常执行（先销毁回调、再初始化回调）；<strong>新实例从原始 Bean 定义创建，所以属性占位符和表达式会被重新求值</strong>。</p><p>还有两句同样重要：这个 Scope 里的<strong>所有 Bean 都是首次访问才初始化</strong>（强制懒初始化）；<code>refreshAll()</code> 的语义是<strong>销毁该作用域内所有 Bean 的当前实例，强制下次方法调用时刷新</strong>。</p><p>所以「为什么改了配置没生效」的标准答案是：那个 Bean 不在 refresh 作用域里，它注入的是启动时那份值。</p>' },
+      { h: '场景与取舍', html: '<ul><li><strong>哪些配置该动态化</strong>：开关、限流阈值、超时、日志级别、灰度比例。哪些不该：数据库地址、序列化协议、线程池核心参数——这些改了要重建连接池或影响运行中的任务，动态改反而危险。</li><li><strong>@RefreshScope 的代价</strong>：Bean 变成代理、每次调用多一层；重建时会走销毁和初始化回调，如果 Bean 持有连接、线程、监听器，重建可能造成瞬时中断。对 Kafka 消费者、连接池这类组件要谨慎。</li><li><strong>配置分组粒度</strong>：按应用一个 Data ID 最省事，但任何一个小改动都会触发整个应用刷新；按模块拆分粒度细但要管理更多文件。折中做法是按「变更频率」拆。</li><li><strong>配置中心的可用性</strong>：它挂了不该导致全站挂——所以本地快照是必需项，不是可选项。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>推还是拉？</strong>纯推要求服务端维护长连接、还得处理客户端离线；纯拉实时性差。主流实现是「客户端监听 + 服务端变更时通知」的组合。</li><li><strong>刷新是重启服务吗？</strong>不是。重启是整个进程重建；刷新只是让指定作用域的 Bean 重建。</li><li><strong>@RefreshScope 加在 @Configuration 类上会怎样？</strong>官方提醒过这是个坑：加在配置类上，并<strong>不意味着</strong>该类里定义的所有 Bean 都在 refresh 作用域里。要刷新的是 Bean，不是配置类。</li><li><strong>配置变更怎么做灰度？</strong>靠命名空间或 Group 做环境隔离只是第一步；真正的灰度要按实例维度推不同配置，通常要配合标签路由或分批推送。</li><li><strong>敏感配置怎么管？</strong>不要明文放仓库。用配置中心的加密能力或独立的密钥管理服务，并且严格控制读权限和审计。</li></ul>' },
+      { h: '易错点', html: '<ul><li>以为改完配置所有 Bean 自动生效，不知道要 refresh 作用域。</li><li>把「刷新」和「重启」混为一谈。</li><li>只说客户端拉取，讲不出本地快照这个容灾机制。</li><li>把 Namespace 和 Group 的用途讲反，或者不知道定位配置要三元组。</li><li>对连接池、消费者这类有状态的 Bean 也加 @RefreshScope，造成运行期抖动。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'CSDN - Spring Cloud 微服务面试高频题（配置中心）', url: 'https://blog.csdn.net/J_liaty/article/details/158349278', note: '把「为什么需要配置中心」「Nacos 配置中心如何实现动态刷新」「bootstrap.yml 被废弃后怎么配」列为配置中心题' },
+      { title: 'SpringCloud 面试备战指南（Config 架构原理）', url: 'https://songfayuan.blog.csdn.net/article/details/146490653', note: '用「Config Server 从 Git 拉取、客户端启动时请求并绑定 Environment、配合 @RefreshScope 动态刷新」概括配置中心，是主流答法' }
+    ],
+    refs: [
+      { title: 'Nacos 官方文档 - 概念（命名空间 / 配置集 / 配置快照）', url: 'https://nacos.io/docs/latest/concepts/', supports: '命名空间用于租户粒度隔离，不同命名空间下可以有相同的 Group 或 Data ID；配置集 ID 通常用 Data ID 组织，未填分组时默认 DEFAULT_GROUP；配置快照是客户端本地生成的副本，连不上 Server 时可用，类似 Git 本地 commit，且没有过期概念' },
+      { title: 'spring-cloud-commons 源码 RefreshScope', url: 'https://github.com/spring-cloud/spring-cloud-commons/blob/main/spring-cloud-context/src/main/java/org/springframework/cloud/context/scope/refresh/RefreshScope.java', supports: 'RefreshScope 是允许 Bean 在运行期动态刷新的 Scope；被刷新后下一次访问才创建新实例；先执行销毁回调再执行初始化回调；新实例从原始 Bean 定义创建，占位符与表达式重新求值；该作用域内 Bean 全部懒初始化；refreshAll 销毁当前实例并强制下次调用时刷新' },
+      { title: 'Spring Cloud Config 官方文档 - Config Client', url: 'https://docs.spring.io/spring-cloud-config/reference/client.html', supports: '客户端启动时绑定 Config Server 并用远程属性源初始化 Environment；提供与环境变更事件（Environment change events）相关的特性' }
+    ]
+  },
+  {
+    id: 'microservices-sync-async',
+    title: '服务之间该用同步调用还是异步消息？怎么选？',
+    category: '微服务',
+    date: '2026-12-02',
+    time: '20:05',
+    read: 6,
+    hot: false,
+    tags: ['同步调用', '异步消息', '解耦', '最终一致'],
+    summary: '调用方必须立刻拿结果、要强一致就用同步；只要能接受最终一致、且要解耦削峰就用异步。核心链路同步、旁支异步是常见组合。',
+    sections: [
+      { h: '30 秒速答', html: '<p>判断标准只有三条：<strong>调用方是否必须立刻拿到结果</strong>、<strong>能否接受最终一致</strong>、<strong>失败语义是什么</strong>。</p><ul><li><strong>同步</strong>（HTTP/RPC）：简单、实时、能立即知道成败，但强耦合、延迟累加、下游故障直接传导给上游。</li><li><strong>异步</strong>（消息队列）：解耦、削峰、天然支持一对多和最终一致，但引入中间件和运维成本、增加延迟、要处理重复消费和顺序。</li></ul><p>最常见的落地方式是<strong>混合</strong>：核心链路同步（下单要立刻告诉用户成功失败），旁支逻辑异步（发短信、加积分、更新报表）。一句话：<strong>异步不是更高级，是把「等待」换成了「最终一致 + 复杂度」</strong>。</p>' },
+      { h: '同步调用在什么时候是唯一正确解', html: '<ul><li><strong>要立即结果</strong>：用户点了「支付」，必须当场知道成功还是失败，不能过三秒再推送通知。</li><li><strong>要强一致</strong>：扣库存前必须先确认库存够，这种「先检查再动作」的逻辑没法异步。</li><li><strong>查询类</strong>：读到最新数据才能做决策，异步只会读到旧值。</li><li><strong>链路短、调用少</strong>：一个服务调一个服务，为它引入 MQ 是纯负担。</li></ul><p>同步的代价要说清：<strong>延迟是累加的</strong>，A 调 B 调 C 调 D，总耗时约等于四段之和；<strong>可用性是相乘的</strong>，每个下游 99.9%，串四个就是 99.6%。这两条是「微服务拆得越深越慢越脆」的数学原因。</p>' },
+      { h: '异步消息换来了什么、付出了什么', html: '<p>换来的：</p><ul><li><strong>解耦</strong>：生产者只管发事件，不关心谁消费、有几个消费者。<strong>这对「未来会加新消费方」的场景价值最大</strong>——加一个积分服务，订单服务一行代码都不用改。</li><li><strong>削峰</strong>：突发流量先落到队列，消费端按自己的节奏处理。Azure 的队列削峰模式讲的就是这个：用队列当缓冲，把间歇性的高负载摊平。</li><li><strong>可用性隔离</strong>：下游短暂不可用，消息堆在队列里，恢复后继续消费，不会把上游拖死。</li><li><strong>一对多广播</strong>：一个「订单已创建」事件，库存、积分、风控、报表各自订阅。</li></ul><p>付出的：</p><ul><li><strong>一致性变成最终一致</strong>：中间有一段时间数据不一致，业务必须能容忍（比如「下单成功但积分晚几秒到账」）。</li><li><strong>错误处理变复杂</strong>：同步失败当场抛异常，异步失败要靠重试、死信、告警、对账。**没有对账的异步链路，等于把错误埋起来。**</li><li><strong>重复与顺序</strong>：消息系统普遍是至少一次投递，消费端必须幂等；要保序还得按业务 key 路由到同一分区并串行消费。</li><li><strong>运维成本</strong>：多一套中间件要部署、监控、扩容、演练。</li></ul>' },
+      { h: '一致性怎么补：两条经典路径', html: '<p>「业务写库成功但消息没发出去」是异步方案最经典的坑，两种解法：</p><ul><li><strong>本地消息表</strong>：业务数据和「待发送消息」写在<strong>同一个本地事务</strong>里，再由后台任务或 CDC 读表投递，成功就标记。只要业务事务提交，消息就不会凭空丢；但<strong>不保证只发一次</strong>，所以消费端仍要幂等。</li><li><strong>事务消息</strong>（如 RocketMQ）：先发半消息（消费者不可见）→ 执行本地事务 → 提交或回滚 → 未确认时由 Broker 回查本地事务状态兜底。</li></ul><p>两者共同的边界要讲清：<strong>它们保证的是「消息不丢」，不是「消息不重」，也不是「消费一定成功」</strong>。重复靠消费端幂等，最终正确性靠对账。</p>' },
+      { h: '场景与取舍：一个下单例子', html: '<p>同一个业务里，不同步骤该用不同方式：</p><ul><li><strong>同步</strong>：校验商品、扣库存、创建订单、返回支付链接。这些用户要立刻看到结果，且失败必须回滚。</li><li><strong>异步</strong>：发短信/推送、加积分、更新搜索索引、写数据仓库、发优惠券。晚几秒无感，失败可重试。</li></ul><p>这个划分的依据不是技术偏好，而是<strong>「这一步失败，用户能不能接受」</strong>：能接受延迟和重试的就异步，不能的就同步。</p><p>还有一个判断角度：<strong>调用方是否关心返回值</strong>。关心就必须同步；不关心（fire-and-forget）才适合异步。很多「为了解耦而异步」的设计失败，是因为调用方其实需要结果，最后又加了个回调接口，还不如同步。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>异步怎么保证消息不丢？</strong>生产端等确认并重试、Broker 多副本持久化、消费端处理完再 ack，缺一段都会丢。这块另有专篇讲。</li><li><strong>异步怎么保证不重复消费？</strong>MQ 普遍是至少一次，唯一正解是消费端幂等：唯一键、去重表、状态机、条件更新。</li><li><strong>异步链路怎么排查问题？</strong>靠 trace_id 透传到消息头，链路追踪把生产和消费两段连起来；再加消费延迟、堆积量、死信数量三个指标告警。</li><li><strong>事件驱动架构和微服务什么关系？</strong>事件驱动是服务间协作的一种风格（发布事件而非直接调用），能进一步降低耦合，但也让「一个业务到底经过哪些服务」更难追踪。它不是微服务的必要条件。</li><li><strong>什么时候绝不该用异步？</strong>需要强一致、需要立即返回结果、业务量很小不值得引入中间件、团队没有 MQ 运维能力。</li></ul>' },
+      { h: '易错点', html: '<ul><li>认为异步一定比同步「高级」或「性能好」。异步降低的是<strong>耦合和峰值压力</strong>，单次请求的端到端延迟通常更高。</li><li>异步了却不做对账和告警，错误静默丢失。</li><li>只发事件不管消费方，事件结构一改全部消费方崩——事件契约也要版本管理。</li><li>把「用了 MQ」当成「解耦完成」，实际上消费方仍然强依赖字段含义。</li><li>核心链路也异步，用户点了没反应，最后靠前端轮询硬撑。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'JavaGuide 面试突击版 - 微服务面试题总结（通信方式）', url: 'https://interview.javaguide.cn/distributed-system/microservices-interview-questions.html', note: '把同步/异步通信的取舍、以及 Transactional Outbox 如何避免「库写成功但消息发送失败」列为通信类高频追问' },
+      { title: 'CSDN - 微服务架构面试高频问题应答手册', url: 'https://devpress.csdn.net/awstech/6a9259943bda720d4b36d918.html', note: '把「同步通信和异步通信有什么区别、各自适用什么场景」列为服务通信类必问' }
+    ],
+    refs: [
+      { title: 'microservices.io - Pattern: Database per service（跨服务查询与事务）', url: 'https://microservices.io/patterns/data/database-per-service.html', supports: '跨服务事务用 Saga（本地事务 + 补偿）实现最终一致；跨服务查询用 API 组合或 CQRS；分布式事务因 CAP 最好避免' },
+      { title: 'Microsoft Azure Architecture Center - Queue-Based Load Leveling pattern', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling', supports: '用队列作为生产者与消费者之间的缓冲，把间歇性的高负载摊平，避免下游被突发流量压垮' },
+      { title: 'Martin Fowler - Microservices（去中心化数据管理与最终一致）', url: 'https://martinfowler.com/articles/microservices.html', supports: '微服务强调服务之间的无事务协调，明确接受一致性只到最终一致，问题通过补偿操作处理' }
+    ]
   }
 ];
 

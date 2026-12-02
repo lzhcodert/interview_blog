@@ -21,7 +21,8 @@
     'AI工程': '#1e40af',
     '消息队列': '#7a4b00',
     'Spring': '#1a4d2e',
-    'MyBatis': '#342661'
+    'MyBatis': '#342661',
+    '微服务': '#900b69'
   };
 
   var STORE_KEY = 'interview-blog-mastered-v1';
