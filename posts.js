@@ -3507,6 +3507,485 @@ window.INTERVIEW_POSTS = [
       { title: 'RabbitMQ - Time-To-Live and Expiration', url: 'https://www.rabbitmq.com/docs/ttl', supports: '过期消息只有到达队头才会被真正丢弃，解释了 TTL+DLX 做延迟队列的队头阻塞问题' },
       { title: 'Apache RocketMQ - 定时/延时消息', url: 'https://rocketmq.apache.org/zh/docs/featureBehavior/02delaymessage', supports: '定时时间用毫秒时间戳、必须晚于当前时间、最大 24 小时且不支持修改、精度 1000ms、超范围立即投递；避免大量同一时刻的定时消息' }
     ]
+  },
+  {
+    id: 'mysql-btree-why',
+    title: '为什么 MySQL 索引用 B+ 树，不用 B 树、红黑树或哈希？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '13:55',
+    read: 7,
+    hot: true,
+    tags: ['MySQL', 'B+树', '索引结构', '磁盘IO'],
+    summary: '索引结构比的不是算法复杂度，是「找到一行要读几个磁盘页」。B+ 树非叶子只存键和页号、叶子按序连成链表，于是扇出大、树矮、范围查询还快。',
+    sections: [
+      { h: '30 秒速答', html: '<p>先给结论：<strong>索引结构的选择由磁盘 IO 决定，比的是「找到一行要读几个页」，不是比较算法复杂度。</strong></p><ul><li><strong>B+ 树</strong>：非叶子节点只存键和页号，不存数据行，所以同样一页能放更多路，扇出大、树矮；所有数据在叶子，叶子之间按顺序连成链表，范围查询顺着链表扫就行。</li><li><strong>B 树</strong>：非叶子节点也存数据行，一页能放的键少很多，扇出小、树更高，多一层就多一次随机 IO。</li><li><strong>红黑树</strong>：二叉结构，千万级数据树高二十多层，等于二十多次随机 IO。</li><li><strong>哈希</strong>：等值查询 O(1)，但范围查询、排序、最左前缀匹配全都用不上。</li></ul><p>一句话总结：B+ 树是「为磁盘页定制的多路平衡树」，把非叶子节点的空间全用来提高扇出，把数据压到叶子并串成链表。</p>' },
+      { h: '展开：三个对比逐个拆', html: '<p><strong>先看磁盘的读写单位。</strong>InnoDB 的页大小默认 16KB（官方原话：<em>By default, all tablespaces have a page size of 16KB</em>）。读一行实际是把这一行所在的整个页读进内存，所以优化的目标是「让一次页读取尽可能多地排除掉不可能命中的行」。</p><p><strong>B+ 树为什么扇出大。</strong>非叶子节点每个槽位只存「键 + 子页号」。假设主键是 bigint 占 8 字节、页号约 6 字节，一页 16KB 大约能放 1100 个槽位；叶子页假设一行 1KB，能放 16 行。那么三层高度大约是 1100 × 1100 × 16 ≈ 1900 万行，也就是最多读三次页。这个数字是估算，行宽和主键一改就变，但量级说明了问题：<strong>扇出大一层，容量就差三个数量级。</strong></p><p><strong>B 树为什么不行。</strong>B 树的非叶子节点里也挂数据行。如果一行 1KB，一页就只能放十几个键值对，扇出从一千多掉到十几，三层只能存几千到几万行。想存同样多的数据就得加高树，每一层都是一次随机 IO。</p><p><strong>红黑树为什么不行。</strong>红黑树是二叉的，树高约 log₂N。一千万行对应 24 层左右，每次从根走到叶子是 24 次节点访问——在内存里还好，在磁盘上就是 24 次随机 IO。B+ 树把这个数字压到 3 次。</p><p><strong>哈希为什么不行。</strong>哈希表只能回答「这个键对应哪一行」，回答不了「大于 100 的所有行」「按创建时间排序的前 20 行」。MySQL 只在 MEMORY 引擎上支持显式哈希索引；InnoDB 内部有自适应哈希索引，那是引擎自己根据访问模式建的，不能手动创建。</p><p>还有一个官方细节值得提：InnoDB 给每个索引分配两个 segment，<strong>一个给非叶子节点、一个给叶子节点</strong>。官方的说法是，<strong>保持叶子节点在磁盘上连续能获得更好的顺序 IO</strong>，因为叶子节点里才是真正的表数据。这是 B+ 树结构在存储层的直接体现。</p>' },
+      { h: '场景与取舍', html: '<p><strong>叶子连成链表换来了什么。</strong>查 <code>WHERE id BETWEEN 100 AND 200</code> 时，B+ 树先用三次 IO 定位到 id=100 所在的叶子页，然后<strong>顺着叶子页的双向链表往后扫</strong>，不需要每次回根节点重新定位。这是 B 树做不到的：B 树的数据分散在所有层，范围扫描要在层之间来回跳。</p><p><strong>代价是什么。</strong>同一个键在非叶子和叶子里各存一份，空间上多了一份冗余；写入时除了叶子页，路径上的非叶子页也可能要改。用空间和写放大换读取效率，这个交易在「读多写少、数据量远超内存」的 OLTP 场景里是划算的。</p><p><strong>为什么主键建议自增。</strong>这是 B+ 树结构直接推出来的结论：自增主键永远插在最后一页的末尾，页写满了就申请新页；随机主键（比如 UUID）要插到中间某个位置，目标页满了就触发<strong>页分裂</strong>——把一页拆成两页、搬走一半数据，还要更新父节点的指针。所以自增主键的写入更顺序、页利用率更高。</p><p><strong>对比 LSM 树。</strong>LevelDB、RocksDB、HBase 用的是 LSM 树：写入先追加到内存表和日志，再批量刷成有序文件，写性能好得多；代价是读的时候可能要查多层文件，还要靠 compaction 合并。选 B+ 树还是 LSM，本质是选「读优化」还是「写优化」。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>B 树和 B+ 树的区别，一句话说完？</strong>B 树的非叶子节点存数据，B+ 树只存键、数据全在叶子，且叶子之间有链表。</li><li><strong>三层能存多少行？</strong>别背死数字，给公式：<code>扇出^层数 × 每叶行数</code>。扇出取决于键长，每叶行数取决于行宽。面试官问这个是想看你知不知道它随行宽变化。</li><li><strong>为什么不用跳表？</strong>跳表是内存友好的结构（Redis 的 zset 在用），靠多层索引指针加速；放到磁盘上，每一层都是一次独立页访问，且层数不好控制。B+ 树把「多层」压进了页内的数组，一次 IO 走一层。</li><li><strong>InnoDB 里只有 B+ 树索引吗？</strong>不是。全文索引用倒排索引，空间索引用 R 树，MEMORY 引擎支持哈希索引。</li><li><strong>为什么索引字段不能太长？</strong>键越长，一页放的槽位越少，扇出越小，树越高；二级索引里还要复制主键，长索引会让整棵树膨胀。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>把「B+ 树」当成官方说法。</strong>MySQL 官方手册的措辞是 B-tree（<em>Most MySQL indexes are stored in B-trees</em>），全篇没有「B+ 树」这个词。B+ 树是源码实现和社区的叫法。面试时说「官方文档写作 B-tree，实际实现是 B+ 树」比直接背名词更稳。</li><li><strong>把「三层两千万行」当结论背。</strong>这是按特定行宽和主键长度算出来的估算，换个表就不成立。</li><li><strong>说 B+ 树查询是 O(1)。</strong>是 O(log N)，只不过底数（扇出）非常大，所以层数极少。</li><li><strong>说哈希索引比 B+ 树快所以应该都用哈希。</strong>哈希只解决等值，范围、排序、前缀匹配全废，InnoDB 也不让你手动建。</li><li><strong>忽略页分裂这个代价。</strong>回答「为什么用自增主键」时如果只说「有序」，没说到页分裂，就是没答到点上。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MySQL 终极指南：三万字精华 100 问面试宝典', url: 'https://cloud.baidu.com/article/5379880', note: '把「为什么用 B+ 树而不用红黑树」列为索引篇第一问，追问方向是非叶子节点存什么、叶子指针的作用' },
+      { title: 'MySQL 常见面试题汇总', url: 'https://devpress.csdn.net/v1/article/detail/158837483', note: 'B+Tree vs B-Tree 的对比表被反复转载，说明这是固定考点' }
+    ],
+    refs: [
+      { title: 'MySQL 8.4 Reference Manual - How MySQL Uses Indexes', url: 'https://dev.mysql.com/doc/refman/8.4/en/mysql-indexes.html', supports: '官方措辞是 B-trees；空间索引用 R 树、MEMORY 支持哈希索引；最左前缀；覆盖索引；选择性越高的索引优先' },
+      { title: 'MySQL 8.4 Reference Manual - File Space Management', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-file-space.html', supports: '默认页大小 16KB；每个索引分配两个 segment，非叶子一个叶子一个，叶子连续存放以获得更好的顺序 IO' },
+      { title: 'MySQL 8.4 Reference Manual - Clustered and Secondary Indexes', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html', supports: '聚簇索引存行数据；二级索引每条记录含主键列，用主键回聚簇索引找行；主键长会让二级索引占用更多空间' }
+    ]
+  },
+  {
+    id: 'mysql-clustered-covering-index',
+    title: '聚簇索引和二级索引有什么区别？回表和覆盖索引是什么？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '13:53',
+    read: 6,
+    hot: true,
+    tags: ['MySQL', '聚簇索引', '回表', '覆盖索引'],
+    summary: '聚簇索引的叶子存整行，二级索引的叶子只存「索引列 + 主键」。所以走二级索引拿不到想要的列时，要拿主键再查一次聚簇索引，这就是回表。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>聚簇索引</strong>：索引和数据存在一起，叶子节点直接是整行数据。InnoDB 里聚簇索引就是主键索引；没有主键就找第一个全列 NOT NULL 的唯一索引；都没有就建一个隐藏的 6 字节 row ID。</p><p><strong>二级索引</strong>：叶子节点存的是「索引列的值 + 主键值」，不是整行。</p><p><strong>回表</strong>：用二级索引找到主键，再拿主键去聚簇索引查一次完整行。查两次树。</p><p><strong>覆盖索引</strong>：查询要的所有列都在这棵二级索引里（包括主键，因为二级索引本来就带主键），就不用回表，<code>EXPLAIN</code> 的 <code>Extra</code> 会显示 <code>Using index</code>。</p>' },
+      { h: '展开：两个索引的叶子长什么样', html: '<p>官方对二级索引的描述很直接：<em>each record in a secondary index contains the primary key columns for the row, as well as the columns specified for the secondary index</em>。这句话决定了后面所有推论。</p><p>举个例子，表 <code>orders(id, user_id, status, amount, created_at)</code>，主键 <code>id</code>，二级索引 <code>idx_user(user_id)</code>：</p><pre><code>聚簇索引叶子：  [id=1] → 整行 (1, 100, &#39;paid&#39;, 99.00, ...)\n二级索引叶子：  [user_id=100] → 主键 1</code></pre><p>执行 <code>SELECT amount FROM orders WHERE user_id = 100</code>：先在 <code>idx_user</code> 上找到 <code>user_id=100</code> 对应的主键 1，再拿 1 去聚簇索引取整行，拿出 <code>amount</code>。两次 B+ 树查找，第二次是随机 IO——这就是回表的成本。</p><p>如果改成 <code>SELECT id, user_id FROM orders WHERE user_id = 100</code>，要的两列都在 <code>idx_user</code> 里（<code>id</code> 是隐含带的主键），一次查找就够，不用回表。</p><p>官方还提了一句常被忽略的话：<strong>主键长会让二级索引占更多空间</strong>（<em>If the primary key is long, the secondary indexes use more space</em>）。因为每个二级索引的每条记录都复制了一份主键，用 UUID 当主键等于给每个索引都加了一截。</p><p><strong>为什么要用聚簇索引。</strong>官方说得很清楚：通过聚簇索引访问行很快，因为索引搜索直接找到包含行数据的页；表大的时候，相比「索引和行数据分开存」的组织方式往往能省一次磁盘 IO。代价是插入不再那么随便——数据必须按主键有序放。</p>' },
+      { h: '场景与取舍', html: '<ul><li><strong>分页列表只查 id</strong>：<code>SELECT id FROM orders WHERE user_id = 100 ORDER BY created_at DESC LIMIT 20</code>，如果建了 <code>(user_id, created_at)</code>，这个查询完全在索引里完成，再按 id 批量取详情——这就是「延迟关联」的思路。</li><li><strong>把高频查询做成覆盖索引</strong>：给 <code>(user_id, status)</code> 建索引后，<code>SELECT status FROM ... WHERE user_id = ?</code> 不用回表。代价是索引变宽、写入要维护更多列。</li><li><strong>别为了覆盖索引建超宽索引</strong>：把 <code>amount</code>、<code>remark</code>、<code>address</code> 全塞进索引，索引体积可能比表还大，写入放大严重。覆盖索引适合「列少、查询极高频」的场景。</li></ul><p>取舍的核心是：<strong>回表是随机 IO，比顺序扫索引贵得多</strong>。所以优化时优先减少「回表次数」（减少扫描行数），而不是先想着减少「回表列数」。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>没有主键会怎样？</strong>InnoDB 先找第一个所有列都 NOT NULL 的唯一索引当聚簇索引；都没有就生成隐藏列 <code>GEN_CLUST_INDEX</code>，6 字节、单调递增的 row ID。这意味着所有二级索引都会复制这 6 字节，而且你没法用它做查询条件。</li><li><strong>为什么 <code>SELECT *</code> 用不上覆盖索引？</strong>因为它要所有列，二级索引里不可能有所有列，必然回表。官方在 <code>EXPLAIN</code> 页里说 <code>Using index</code> 的条件是「只用到单个索引里的列」。</li><li><strong>覆盖索引一定比回表快吗？</strong>不一定。如果命中行数很多，扫索引的代价也会上去；但通常仍优于大量随机回表，因为顺序 IO 便宜。</li><li><strong>二级索引的叶子为什么带主键而不是行地址？</strong>因为聚簇索引的叶子会随页分裂移动，行地址不稳定；存主键则只要主键不变，指针就一直有效。</li><li><strong><code>Using index</code> 和 <code>Using index condition</code> 有什么区别？</strong>前者是覆盖索引、完全不回表；后者是索引下推，在引擎层先用索引列过滤，减少回表次数，但还是要回表。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>说二级索引叶子存的是行地址或指针。</strong>InnoDB 存的是主键值，MyISAM 才存行地址。</li><li><strong>把「覆盖索引」说成一种索引类型。</strong>它是查询恰好能用上索引全部所需列的一种状态，不是 <code>CREATE INDEX</code> 的语法。</li><li><strong>认为主键用什么类型都行。</strong>主键长度会乘到每个二级索引上，UUID、长字符串做主键会显著膨胀存储。</li><li><strong>把 <code>Using index</code> 和 <code>Using index condition</code> 混为一谈。</strong>前者不回表，后者仍回表，只是少回几次。</li><li><strong>说「聚簇索引就是主键索引」而不说例外。</strong>没有主键时 InnoDB 会退到唯一索引或隐藏索引，这个细节面试官很爱问。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MySQL 常见面试题汇总', url: 'https://devpress.csdn.net/v1/article/detail/158837483', note: '聚簇索引 vs 非聚簇索引、回表查询、覆盖索引被列为索引篇固定三连' },
+      { title: 'MySQL 面试通关指南：30 个高频问题深度解析', url: 'https://cloud.baidu.com/article/5702601', note: '把「尽量使用覆盖索引」「索引维护成本」列为优化原则，说明考察落点在成本权衡' }
+    ],
+    refs: [
+      { title: 'MySQL 8.4 Reference Manual - Clustered and Secondary Indexes', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html', supports: '聚簇索引存行数据、默认等同主键；无主键时退到唯一索引或隐藏 GEN_CLUST_INDEX（6 字节 row ID）；二级索引每条记录含主键；主键长会增大二级索引空间' },
+      { title: 'MySQL 8.4 Reference Manual - EXPLAIN Output Format', url: 'https://dev.mysql.com/doc/refman/8.4/en/explain-output.html', supports: 'Using index 表示只从索引树取数据、无需额外 seek 读实际行；Using index condition 表示索引条件下推、延迟读整行' }
+    ]
+  },
+  {
+    id: 'mysql-leftmost-prefix-icp',
+    title: '联合索引的最左前缀原则，跳列为什么就用不上？索引下推又是什么？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '13:51',
+    read: 7,
+    hot: true,
+    tags: ['MySQL', '联合索引', '最左前缀', '索引下推'],
+    summary: '联合索引等价于把所有列拼起来排序后的一个数组，所以只有从第一列开始连续的前缀才有顺序可用。跳列之后无法二分定位，只能退化成扫描加过滤。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>最左前缀</strong>：联合索引 <code>(a, b, c)</code> 等价于把 a、b、c 三列的值拼起来整体排序的一个数组。只有从 a 开始的连续前缀——<code>(a)</code>、<code>(a,b)</code>、<code>(a,b,c)</code>——在索引里是有序的，能二分定位。跳过 a 直接查 b 或 c，相当于在一个乱序的数组里找值，索引用不上。</p><p><strong>两个关键限制</strong>：</p><ul><li>跳列：<code>WHERE a=1 AND c=3</code> 只能用上 a 这一列，c 只能在取出后过滤。</li><li>范围之后断掉：<code>WHERE a=1 AND b>2 AND c=3</code>，b 用了范围后，c 无法再用于定位。</li></ul><p><strong>索引下推（ICP）</strong>：本来引擎按索引找到行就得回表把整行读出来，交给 Server 层判断 <code>WHERE</code>。ICP 把这个判断里「只用索引列就能算」的部分下推到引擎层，不满足就直接跳过、不回表。省的是回表次数。</p>' },
+      { h: '展开：为什么必须从最左开始', html: '<p>官方的定义很干脆：<em>A multiple-column index can be considered a sorted array, the rows of which contain values that are created by concatenating the values of the indexed columns.</em>——把多列索引看成一个排序数组，数组元素是各列值拼接出来的。</p><p>所以 <code>(last_name, first_name)</code> 相当于按「姓 + 名」拼起来的字符串排序。你能快速找到「姓张的所有人」，也能找到「姓张且名三的人」，因为它们在拼接串里是连续的一段。<strong>但你没法快速找到「名字叫三的所有人」</strong>，因为名三可能跟任何一个姓组合，散落在整个数组里。</p><p>官方给的例子正好说明这一点：<code>(last_name, first_name)</code> 索引能用于</p><pre><code>WHERE last_name=&#39;Jones&#39;\nWHERE last_name=&#39;Jones&#39; AND first_name=&#39;John&#39;\nWHERE last_name=&#39;Jones&#39; AND first_name&gt;=&#39;M&#39; AND first_name&lt;&#39;N&#39;</code></pre><p>但<strong>不能</strong>用于 <code>WHERE first_name=&#39;John&#39;</code>，也不能用于 <code>WHERE last_name=&#39;Jones&#39; OR first_name=&#39;John&#39;</code>。官方原文：<em>MySQL cannot use the index to perform lookups if the columns do not form a leftmost prefix of the index.</em></p><p><strong>范围之后为什么断掉。</strong>还是那个排序数组。<code>a=1 AND b&gt;2</code> 定位到的是一段连续区间（a 固定、b 在一段范围里）。在这段区间内，c 的值是乱的——因为排序键是 a、b、c，b 不同就轮不到 c 起作用。所以 c 只能扫出来再过滤。</p><p><strong>ICP 具体省了什么。</strong>官方描述：没有 ICP 时，引擎遍历索引定位到行，把整行读出来返回给 Server 层，Server 层再判断 <code>WHERE</code>；有 ICP 时，Server 把「只用索引列就能算」的那部分条件下推给引擎，引擎拿着索引条目先算一遍，不满足就直接跳到下一个索引条目，<strong>根本不读整行</strong>。</p><p>官方举的例子：索引 <code>(zipcode, lastname, firstname)</code>，查询 <code>WHERE zipcode=&#39;95054&#39; AND lastname LIKE &#39;%etrunia%&#39; AND address LIKE &#39;%Main Street%&#39;</code>。zipcode 能定位，lastname 的左模糊不能用于定位但能在索引条目上判断，于是先滤掉不匹配的 lastname，只对剩下的回表。这一步可能省掉大量回表。</p>' },
+      { h: '场景与取舍', html: '<p><strong>联合索引的列顺序怎么定。</strong>几个经验规则，按优先级：</p><ol><li><strong>等值查询的列放前面，范围查询的列放后面</strong>，否则范围会把后面的列全废掉。</li><li><strong>选择性高的放前面</strong>——官方说多个索引可选时优先用「能找到最少行数」的那个，同一索引内的列顺序同理。</li><li><strong>排序和分组要能复用索引顺序</strong>：<code>WHERE user_id=? ORDER BY created_at DESC</code>，建 <code>(user_id, created_at)</code> 就能既过滤又免排序；反过来建 <code>(created_at, user_id)</code> 就用不上过滤。</li></ol><p><strong>ICP 的开关和限制</strong>：默认开启，可用 <code>optimizer_switch</code> 的 <code>index_condition_pushdown</code> 关闭。官方明确它只用于 <code>range</code>、<code>ref</code>、<code>eq_ref</code>、<code>ref_or_null</code> 这几种访问方式，且 InnoDB 只对二级索引生效——聚簇索引本来整行就在 buffer 里，下推省不了 IO。</p><p><strong>什么时候别硬凑联合索引。</strong>如果几列的查询组合非常分散（今天查 a，明天查 b，后天查 a+c），不如建两个单列索引让优化器走 index merge，或者接受其中一个查询慢一点。联合索引的维护成本是实打实的写入开销。</p>' },
+      { h: '高频追问', html: '<ul><li><strong><code>(a,b,c)</code> 上 <code>WHERE b=2 AND a=1</code> 能用吗？</strong>能。SQL 里条件的书写顺序不影响，优化器会自己匹配最左前缀。</li><li><strong><code>(a,b,c)</code> 上 <code>WHERE a=1 AND c=3</code> 用到几列？</strong>只有 a 用于定位，c 只能过滤。但如果有 ICP 且 c 在索引里，c 会在引擎层过滤，减少回表。</li><li><strong><code>WHERE a&gt;1 AND b=2</code> 呢？</strong>a 走范围扫描，b 无法用于定位（但可用于 ICP 过滤）。所以设计时等值列要放范围列前面。</li><li><strong>ICP 和覆盖索引的区别？</strong>ICP 还是回表，只是少回几次；覆盖索引完全不回表。两者可以同时出现，但 <code>Extra</code> 里显示 <code>Using index condition</code> 时说明还在回表。</li><li><strong>为什么有 ICP 之后还是需要把范围列放最后？</strong>因为 ICP 只是减少回表，索引定位仍只有前缀那一小段有效；把等值列提前能把定位区间收得更窄。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>说「跳列就完全用不上索引」。</strong>不准确：前缀部分仍然有效，只是后面的列退化成过滤。</li><li><strong>把 <code>WHERE a=1 AND c=3</code> 说成用到了 a 和 c 两列。</strong><code>key_len</code> 会告诉你只用了一列的长度。</li><li><strong>以为 <code>OR</code> 能走联合索引。</strong>官方例子明确写了 <code>last_name=&#39;Jones&#39; OR first_name=&#39;John&#39;</code> 用不上这个索引。</li><li><strong>把 ICP 说成「不回表」。</strong>下推的是条件下推，不是数据返回；<code>Extra</code> 里出现的是 <code>Using index condition</code> 而不是 <code>Using index</code>。</li><li><strong>认为列顺序无所谓、「反正优化器会调整」。</strong>优化器能调整的是 SQL 里条件的顺序，不能改索引定义里列的顺序。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '【MySQL 面试硬核复盘】行锁、事务、索引怎么答', url: 'https://cloud.tencent.com/developer/article/2640333', note: '把「(a,b,c) 上 WHERE a=1 AND c=3 索引生效了吗」称为几乎必问的经典题，并强调考察最左前缀匹配是否真理解' },
+      { title: 'MySQL 常见面试题汇总', url: 'https://devpress.csdn.net/v1/article/detail/158837483', note: '最左前缀、避免在索引列上做计算、覆盖索引、索引下推并列为索引优化原则' }
+    ],
+    refs: [
+      { title: 'MySQL 8.4 Reference Manual - Multiple-Column Indexes', url: 'https://dev.mysql.com/doc/refman/8.4/en/multiple-column-indexes.html', supports: '多列索引可视为拼接后排序的数组；只有最左前缀可用于查找；官方给出 last_name/first_name 的能与不能的例子；最多 16 列' },
+      { title: 'MySQL 8.4 Reference Manual - Index Condition Pushdown', url: 'https://dev.mysql.com/doc/refman/8.4/en/index-condition-pushdown-optimization.html', supports: 'ICP 把可用索引列判断的 WHERE 部分下推到引擎；只用于 range/ref/eq_ref/ref_or_null；InnoDB 仅对二级索引生效；EXPLAIN 显示 Using index condition' },
+      { title: 'MySQL 8.4 Reference Manual - How MySQL Uses Indexes', url: 'https://dev.mysql.com/doc/refman/8.4/en/mysql-indexes.html', supports: '多列索引的任何最左前缀都可被优化器使用；排序分组在索引最左前缀上完成时可复用索引顺序' }
+    ]
+  },
+  {
+    id: 'mysql-isolation-phantom',
+    title: '四种隔离级别分别解决什么问题？RR 真的解决幻读了吗？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '13:49',
+    read: 7,
+    hot: true,
+    tags: ['MySQL', '事务隔离', '幻读', 'MVCC'],
+    summary: 'RR 的默认值不等于「幻读已被彻底消灭」：快照读靠 MVCC 看不到新行，当前读靠 next-key lock 挡住插入。但只要语句混合了当前读和快照读，幻读仍会出现。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三个现象先对齐定义：<strong>脏读</strong>是读到别人未提交的数据；<strong>不可重复读</strong>是同一事务内两次读同一行，值变了；<strong>幻读</strong>是同一事务内两次按同一条件查，<strong>结果集的行数变了</strong>（多了或少了几行）。</p><p>四种级别：</p><ul><li><strong>READ UNCOMMITTED</strong>：什么都不挡，会脏读。</li><li><strong>READ COMMITTED</strong>：每条语句看到最新已提交快照，挡住脏读，但同一事务内两次读可能不同。</li><li><strong>REPEATABLE READ</strong>（InnoDB 默认）：整个事务用第一次读建立的快照，普通 SELECT 看得一致。</li><li><strong>SERIALIZABLE</strong>：<code>autocommit</code> 关闭时，普通 SELECT 被隐式转成 <code>SELECT ... FOR SHARE</code>。</li></ul><p><strong>RR 到底解决幻读没有？准确说法是：快照读不会看到幻读，当前读靠 next-key lock 阻止别人插入。但一个事务里混用两者，仍然可能看到幻读。</strong></p>' },
+      { h: '展开：为什么说「RR 消除了幻读」不准确', html: '<p><strong>先说快照读为什么看不到幻读。</strong>官方定义：一致性读（普通的 <code>SELECT</code>）在 RR 下「所有一致性读都读同一个事务里第一次读建立的快照」（<em>all consistent reads within the same transaction read the snapshot established by the first such read</em>）。别人后来插入的行在你这个快照里根本不存在，所以你两次查到的行数一样。</p><p><strong>再说当前读为什么需要间隙锁。</strong><code>SELECT ... FOR UPDATE</code>、<code>UPDATE</code>、<code>DELETE</code> 不能读快照，必须读最新数据，也就必须挡住别人插入。官方讲幻读的页面举的例子就是 <code>SELECT * FROM child WHERE id &gt; 100 FOR UPDATE</code>：如果只锁了扫描到的索引记录、没锁住间隙，另一个会话就能插进 <code>id=101</code>，你第二次执行同样的查询就会多出一行。</p><p><strong>关键在这句官方注解：</strong>快照「只作用于 SELECT 语句，不一定作用于 DML」。官方原文后面还给了一个反直觉的例子：</p><pre><code>SELECT COUNT(c1) FROM t1 WHERE c1 = &#39;xyz&#39;;\n-- 返回 0，没有匹配行\nDELETE FROM t1 WHERE c1 = &#39;xyz&#39;;\n-- 删掉了几行，是别的会话刚刚提交的</code></pre><p>也就是说，<strong>你的快照里看不见的行，你的 DELETE 却删掉了</strong>。官方还补了一句：如果事务更新或删除了别的事务刚提交的行，这些变更对当前事务<strong>就变得可见了</strong>。这正是「RR 下仍然观察到幻读」的经典成因——先快照读说没有，再当前读发现有，再快照读又看见了。</p><p>官方还专门给了一条建议：<strong>不建议在同一个 RR 事务里混用加锁语句和非加锁 SELECT</strong>，因为两者看到的是两个不一致的表状态；这种情况你真正想要的是 SERIALIZABLE。</p>' },
+      { h: '场景与取舍', html: '<p><strong>为什么很多公司把默认改成 RC。</strong>RC 下间隙锁基本关闭（官方：只用于外键约束检查和唯一性检查），锁的范围小、持锁时间短，并发和死锁情况都明显改善。代价是同一事务内可能读到不同结果，需要靠业务或显式加锁保证。</p><p>改 RC 有一个硬约束容易漏：<strong>官方明确 RC 只支持 row 格式的 binlog</strong>。如果配了 <code>binlog_format=MIXED</code>，用 RC 时服务器会自动切成 row 格式。这背后是主从一致性问题：statement 格式记录的是 SQL 原文，从库重放时数据已经变了，结果会不一致。</p><p><strong>什么时候必须用 RR 或更严。</strong>同一事务里要多次读同一批数据做判断（先查余额再扣减）、对账类任务、需要「读到的集合在整个事务里不变」的逻辑。<strong>什么时候 RC 够用。</strong>单条语句完成的事、报表类的宽松读、绝大多数高并发 OLTP 写入路径。</p><p><strong>SERIALIZABLE 的真实代价。</strong>它不是「加表锁」，而是把普通 SELECT 变成加共享锁的读。所有读都加锁，读写之间互相阻塞，吞吐会掉一个量级。官方说它主要用于 XA 事务和排查并发、死锁问题。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>RC 下会有幻读吗？</strong>会。官方写得直接：因为间隙锁被禁用，其他会话可以往间隙里插新行，所以 <em>phantom row problems may occur</em>。</li><li><strong>RR 下完全不幻读吗？</strong>不是。纯快照读看不到，纯当前读被间隙锁挡住，但同一事务里两者混用就会看到。这是最容易被追问倒的地方。</li><li><strong>RR 的快照是什么时候建立的？</strong>事务里第一次一致性读的时候，不是 <code>START TRANSACTION</code> 的时候。想要一开始就建快照可以用 <code>START TRANSACTION WITH CONSISTENT SNAPSHOT</code>。</li><li><strong>MVCC 和间隙锁各管什么？</strong>MVCC 管「读不加锁也能一致」，解决读读、读写不阻塞；间隙锁管「当前读时别人不能插进来」，解决幻读。两者是互补的，不是替代关系。</li><li><strong>为什么 RR 是 InnoDB 默认，而很多数据库默认是 RC？</strong>这是历史选择，不必深挖具体成因。答出「默认值是取舍，不是绝对更优」就够：RR 一致性强、但锁范围大、并发成本高；RC 并发好、但要靠业务或显式加锁保证一致性。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>直接说「RR 解决了幻读」。</strong>这是最常见的错。要么补上「快照读 vs 当前读」的限定，要么说「基本解决但有例外」。</li><li><strong>把不可重复读和幻读混为一谈。</strong>前者是同一行的值变了，后者是结果集的行数变了。区别决定了要不要间隙锁。</li><li><strong>以为 RC 也有间隙锁。</strong>官方明确 RC 下间隙锁只用于外键和唯一性检查。</li><li><strong>说 SERIALIZABLE 是加表锁。</strong>实际是把普通 SELECT 隐式变成 <code>FOR SHARE</code>，加的是行级共享锁。</li><li><strong>改 RC 却忘了 binlog 格式。</strong>官方要求 RC 必须配 row 格式，这是主从一致性的前提，答不出来会显得只懂一半。</li><li><strong>把快照的建立时机说成 BEGIN 时刻。</strong>是第一次一致性读的时刻。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MySQL 终极指南：三万字精华 100 问面试宝典', url: 'https://cloud.baidu.com/article/5379880', note: '把「可重复读级别下如何解决幻读」列为典型面试题，追问点是 Next-Key Lock 的组成' },
+      { title: 'MySQL 面试题：存储引擎、索引、事务与复制', url: 'https://www.yestotheoffer.com/zh/blogs/mysql-interview-questions', note: '隔离级别与 MVCC 被列为事务篇必答题，说明考察点是「一致性 vs 并发性」的取舍' }
+    ],
+    refs: [
+      { title: 'MySQL 8.4 Reference Manual - Transaction Isolation Levels', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html', supports: 'InnoDB 支持 SQL:1992 四种级别、默认 REPEATABLE READ；RR 下加锁读按是否唯一索引等值搜索决定锁记录还是锁区间；RC 下间隙锁只用于外键与唯一性检查、可能出现幻读、只支持 row 格式 binlog；SERIALIZABLE 在 autocommit 关闭时隐式转 FOR SHARE' },
+      { title: 'MySQL 8.4 Reference Manual - Consistent Nonlocking Reads', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html', supports: 'RR 下所有一致性读读第一次读建立的快照；RC 下每次读建立新快照；快照只作用于 SELECT 不一定作用于 DML；事务更新或删除了其他事务已提交的行时这些变更对它可见；不建议在 RR 事务里混用加锁语句与普通 SELECT' },
+      { title: 'MySQL 8.4 Reference Manual - Phantom Rows', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-next-key-locking.html', supports: '幻读定义；next-key locking 用于阻止幻行；关闭间隙锁会导致幻读' }
+    ]
+  },
+  {
+    id: 'mysql-innodb-locks',
+    title: 'InnoDB 有哪些锁？间隙锁和 next-key lock 是怎么加上的？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '13:47',
+    read: 8,
+    hot: true,
+    tags: ['MySQL', 'InnoDB锁', '间隙锁', 'next-key lock'],
+    summary: 'InnoDB 官方列了八类锁。核心是「行锁就是索引记录锁」：命中唯一索引等值只锁记录，其他情况锁区间，没走索引就锁所有扫到的行。',
+    sections: [
+      { h: '30 秒速答', html: '<p>官方文档里 InnoDB 的锁有八类：<strong>共享锁和排他锁（S/X）、意向锁（IS/IX）、记录锁、间隙锁、next-key lock、插入意向锁、AUTO-INC 锁、空间索引的谓词锁</strong>。</p><p>面试真正要答透的是三个：</p><ul><li><strong>记录锁</strong>：锁住一条索引记录。官方强调<strong>记录锁永远锁索引记录</strong>，表上没有索引时 InnoDB 会建一个隐藏聚簇索引来加锁。</li><li><strong>间隙锁</strong>：锁住两条索引记录之间的空隙（或第一条之前、最后一条之后）。它<strong>只阻止插入</strong>，不阻止别的事务在同一个间隙上加间隙锁。</li><li><strong>next-key lock</strong>：记录锁 + 该记录<strong>前面</strong>那个间隙的锁，是<strong>左开右闭</strong>区间。RR 下扫描索引用它，用来防幻读。</li></ul><p>一句话结论：<strong>加什么锁取决于「走的是不是唯一索引等值查询」，命中就只锁一行，不命中就锁一个区间，没走索引就锁住所有扫到的行。</strong></p>' },
+      { h: '展开：加锁规则和几个反直觉点', html: '<p><strong>意向锁为什么存在。</strong>官方说 InnoDB 支持多粒度锁，为了让行锁和表锁能共存。假设要给整张表加 X 锁，如果没有意向锁，就得逐行检查有没有行锁；有了意向锁，只要看表上有没有 IS/IX 就够了。官方明确：<strong>意向锁不阻塞任何东西，除了全表请求</strong>（比如 <code>LOCK TABLES ... WRITE</code>）——它和行锁并不冲突。</p><p><strong>什么时候只加记录锁。</strong>官方给的条件很具体：<em>Gap locking is not needed for statements that lock rows using a unique index to search for a unique row</em>。用唯一索引（含主键）做等值查询且命中时，只锁那一行，不加间隙。但括号里有个补充：<strong>如果只用了多列唯一索引的部分列，仍然会加间隙锁</strong>。这是很多人漏掉的细节。</p><p><strong>间隙锁的三个反直觉点。</strong></p><ul><li>它是「纯抑制性」的（官方原话 <em>purely inhibitive</em>），唯一目的是阻止别人往间隙里插。</li><li><strong>间隙锁之间不冲突</strong>：A 拿着共享间隙锁、B 拿排他间隙锁，可以同时存在。官方解释了原因——记录被 purge 时不同事务持有的间隙锁需要合并，所以不能互斥。</li><li>共享间隙锁和排他间隙锁<strong>没有任何区别</strong>，功能一样。</li></ul><p><strong>next-key lock 的区间形状。</strong>官方给的例子：索引里有 10、11、13、20，可能的 next-key 区间是 <code>(-∞,10]</code>、<code>(10,11]</code>、<code>(11,13]</code>、<code>(13,20]</code>、<code>(20,+∞)</code>。最后一段是锁住最大值之后的间隙，官方说它锁的是一个叫 supremum 的伪记录——不是真实索引记录，实际效果是锁住最大索引值之后的间隙。</p><p><strong>插入意向锁干什么用。</strong>它是 INSERT 在真正插入前设的一种特殊间隙锁，作用是<strong>提高并发插入</strong>：多个事务往同一个间隙插不同位置时不用互等。官方例子是两个事务分别插 5 和 6，都在锁 4 到 7 之间的间隙，但互不阻塞。</p>' },
+      { h: '场景与取舍', html: '<p><strong>没有索引会怎样。</strong>这是面试最爱追问的。UPDATE 或 <code>SELECT ... FOR UPDATE</code> 的条件没有索引，InnoDB 只能全表扫描，扫到的每一行都要加锁——效果上等同于锁全表。注意这不是官方的「锁升级」机制，InnoDB <strong>没有</strong>行锁自动升级成表锁这回事，是「扫了多少行就锁多少行」的自然结果。</p><p><strong>RC 和 RR 的锁差异。</strong>RC 下间隙锁被关闭（官方：只用于外键约束检查和唯一性检查），只锁索引记录本身，所以并发高、死锁少，但会幻读。RR 下用 next-key 锁住区间，防幻读，代价是间隙冲突多、更容易死锁。</p><p><strong>业务上怎么减少锁冲突。</strong></p><ul><li>更新条件必须有索引，否则等于全表锁。</li><li>事务尽量短，别在事务里做 RPC、发消息、等用户输入。</li><li>热点行（比如库存、账户余额）用「先更新后查询」或者乐观锁（版本号）替代长事务里的 <code>FOR UPDATE</code>。</li><li>批量更新按主键排序分批执行，减小单个事务的锁范围。</li></ul><p>取舍点：<strong>锁的范围和一致性是直接矛盾的。</strong>要强一致就得锁区间，锁区间就会阻塞插入。所以高并发场景常见的做法是把默认级别降到 RC，用业务层的乐观锁或唯一约束保证需要强一致的那几个点。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>行锁是怎么实现的？</strong>加在索引记录上的。表没有索引时用隐藏聚簇索引，所以「没有索引就没有行锁」这个说法不对——是「没有索引就锁了所有行」。</li><li><strong>间隙锁之间会互相阻塞吗？</strong>不会，这是它最反直觉的地方。会阻塞的是插入意向锁和间隙锁之间。</li><li><strong>唯一索引等值查询会加间隙锁吗？</strong>不会（命中时）。但只用了多列唯一索引的部分列时会加。</li><li><strong>next-key lock 是左开右闭还是左闭右开？</strong>左开右闭：锁住记录本身 + <strong>它前面</strong>的间隙，所以是 <code>(prev, cur]</code>。</li><li><strong>怎么看到底加了什么锁？</strong><code>SHOW ENGINE INNODB STATUS</code> 的 <code>TRANSACTIONS</code> 段，或者 <code>performance_schema.data_locks</code>，里面会显示 <code>lock_mode X locks rec but not gap</code> 这类字样。</li><li><strong>意向锁会和行锁冲突吗？</strong>不会。意向锁只阻塞全表级的 S/X 请求。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>说「行锁会升级成表锁」。</strong>InnoDB 没有锁升级机制。看起来像锁表，是因为没走索引、扫了全表、给每一行都加了锁。</li><li><strong>说间隙锁之间互斥。</strong>反了。间隙锁之间完全兼容，只与插入意向锁冲突。</li><li><strong>说唯一索引等值查询也加间隙锁。</strong>命中时只加记录锁。</li><li><strong>说 RC 下没有任何间隙锁。</strong>外键检查和唯一性检查还会用。</li><li><strong>把 next-key lock 说成「锁记录和它后面的间隙」。</strong>是<strong>前面</strong>的间隙。记不住就想区间形状 <code>(prev, cur]</code>。</li><li><strong>忽略插入意向锁。</strong>它才是间隙场景下死锁的主要来源——两个事务在不同间隙位置插入才不冲突，位置相同就会等。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MySQL 锁全解：从行锁到死锁，一次讲透所有面试考点', url: 'https://devpress.csdn.net/v1/article/detail/161293608', note: '把「行锁什么时候变表锁」「临键锁怎么解决幻读」列为锁篇两问，并指出行锁变表锁是效果上的等价而非机制' },
+      { title: 'MySQL 锁等待与死锁根治全攻略', url: 'https://developer.cloud.tencent.com/article/2651539', note: '列出记录锁、间隙锁、临键锁、插入意向锁的生效规则，说明面试追问落在「哪种场景加哪种锁」' }
+    ],
+    refs: [
+      { title: 'MySQL 8.4 Reference Manual - InnoDB Locking', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-locking.html', supports: '八类锁的官方定义；意向锁只阻塞全表请求；记录锁永远锁索引记录、无索引时用隐藏聚簇索引；唯一索引等值查询不需要间隙锁但多列唯一索引只用部分列时需要；间隙锁纯抑制、彼此兼容、S/X 无区别；next-key 为记录锁加前面间隙；插入意向锁提高并发插入；RC 下间隙锁只用于外键与唯一性检查' },
+      { title: 'MySQL 8.4 Reference Manual - Phantom Rows', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-next-key-locking.html', supports: 'next-key 区间示例 (-∞,10] 到 (20,+∞)；supremum 伪记录；RR 下扫描索引用 next-key lock 防幻行' }
+    ]
+  },
+  {
+    id: 'mysql-deadlock',
+    title: 'MySQL 死锁是怎么产生的？线上怎么排查和避免？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '13:45',
+    read: 6,
+    hot: false,
+    tags: ['MySQL', '死锁', '锁等待', '排查'],
+    summary: '死锁是写操作互等，和隔离级别无关。InnoDB 默认开检测、发现就回滚一个事务，所以应用必须能重试；排查靠 SHOW ENGINE INNODB STATUS 的最近一次死锁段。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>死锁定义</strong>（官方原文）：多个事务都无法继续，因为每个事务都持有另一个事务需要的锁。</p><p><strong>产生条件</strong>：互斥、请求并保持、不可剥夺、循环等待。落到 MySQL 上就是两种典型场景——多个事务<strong>按相反顺序</strong>锁多张表或大范围行；多个事务在索引区间和间隙上分别拿到一部分锁，形成环。</p><p><strong>InnoDB 的处理</strong>：检测默认开启，发现死锁就<strong>回滚其中一个事务</strong>作为牺牲者，返回错误码 1213。所以<strong>应用必须能重试</strong>，这不是可选优化。</p><p><strong>官方给的关键判断</strong>：死锁概率<strong>与隔离级别无关</strong>——隔离级别改的是读行为，而死锁来自写操作。</p>' },
+      { h: '展开：检测、超时和排查手段', html: '<p><strong>检测和超时是两套机制。</strong>官方说：<code>innodb_deadlock_detect</code> 开启（默认）时，InnoDB 主动检测环并回滚一个事务；关掉检测后，就靠 <code>innodb_lock_wait_timeout</code> 超时来回滚。也就是说，关掉检测不会让死锁消失，只是把「几毫秒内发现」变成「等几十秒超时」。</p><p><strong>为什么必须重试。</strong>官方原话大意是：即使你的应用逻辑正确，也必须处理事务需要重试的情况。因为回滚哪个事务是数据库决定的，你的代码没法预知自己会不会被选中。生产代码里 <code>Deadlock found when trying to get lock; try restarting transaction</code> 这个错误必须捕获并重试，且重试次数要有上限、要加退避。</p><p><strong>排查三个入口。</strong></p><ul><li><code>SHOW ENGINE INNODB STATUS</code>：看 <code>LATEST DETECTED DEADLOCK</code> 段，里面有两个事务各自执行的 SQL、持有和等待的锁、以及最终谁被回滚。</li><li><code>innodb_print_all_deadlocks=ON</code>：官方说的，把所有死锁信息打到 error log。只看 STATUS 只能看到最近一次，容易被覆盖。</li><li><code>performance_schema.data_locks</code> 和 <code>data_lock_waits</code>：看当前谁在等谁，适合排查「卡住不动」的锁等待。</li></ul><p><strong>锁等待和死锁要分清。</strong>锁等待是单向的，等对方提交就结束，最多等到超时；死锁是环，没人会主动释放，必须靠检测打破。线上表现为「接口变慢」的多半是锁等待，「报错 1213」的才是死锁。</p>' },
+      { h: '场景与取舍', html: '<p><strong>典型死锁一：顺序相反。</strong>事务 A 先更新订单再更新库存，事务 B 先更新库存再更新订单，并发时就成环。解法很土但有效：<strong>全局约定访问顺序</strong>，比如永远先订单后库存，或者按主键大小排序后再批量更新。</p><p><strong>典型死锁二：间隙冲突。</strong>两个事务都执行 <code>SELECT ... FOR UPDATE</code> 锁了同一个区间（间隙锁互不冲突，所以都能拿到），然后都往这个区间插入，插入意向锁和对方的间隙锁冲突，互相等。这种死锁只在 RR 下容易出现，降到 RC 会明显减少。</p><p><strong>典型死锁三：唯一键冲突。</strong>并发插入同一个唯一键时，插入意向锁和唯一性检查产生的锁会互等。业务上常见于「先查再插」的写法——查的时候没锁住不存在的那一行，插入时才发现冲突。</p><p><strong>怎么避免，按性价比排序：</strong></p><ol><li>事务尽量短，别在事务里做 RPC、发消息、写日志文件。</li><li>更新条件必须走索引，否则锁范围从几行变成全表。</li><li>统一加锁顺序，批量操作先排序。</li><li>能用唯一约束或乐观锁解决的，不要用 <code>FOR UPDATE</code> 悲观锁。</li><li>热点行考虑串行化到队列，或者拆成多行分片来降低冲突。</li></ol><p>取舍：<strong>降低隔离级别能减少间隙类死锁，但会带来幻读；加索引能缩小锁范围，但增加写开销。</strong>没有一刀切的方案，要看这条链路能不能接受最终一致。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>死锁和隔离级别有关系吗？</strong>官方明确说没有。隔离级别影响读，死锁来自写。但降 RC 确实能减少「间隙类」死锁，因为间隙锁被关了——这两句话不矛盾，一个是概率来源，一个是具体机制。</li><li><strong>死锁会自动解决吗？</strong>会，检测到就回滚一个。但这是「以失败换前进」，不是「问题解决了」。</li><li><strong><code>innodb_lock_wait_timeout</code> 默认多少？</strong>官方默认 50 秒。这个值意味着关掉死锁检测后，最坏要卡 50 秒，所以生产基本都开着检测。</li><li><strong>怎么知道哪个事务被回滚了？</strong>死锁日志里 <code>WE ROLL BACK TRANSACTION (1)</code> 这样的行会指明；应用侧收到 1213 错误码。</li><li><strong>死锁和锁等待超时的错误码一样吗？</strong>不一样。死锁是 1213（<code>ER_LOCK_DEADLOCK</code>），锁等待超时是 1205（<code>ER_LOCK_WAIT_TIMEOUT</code>），处理策略也不同。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>说「降低隔离级别就不会有死锁」。</strong>官方明确死锁概率与隔离级别无关，RC 只是减少了间隙锁这一类诱因。</li><li><strong>不做重试。</strong>被回滚是正常现象，不重试就是把偶发失败暴露给用户。</li><li><strong>只看 <code>SHOW ENGINE INNODB STATUS</code>。</strong>它只保留最近一次死锁，高频死锁会被覆盖，要开 <code>innodb_print_all_deadlocks</code>。</li><li><strong>把锁等待当死锁。</strong>一个是等，一个是环。诊断方向和修复手段完全不同。</li><li><strong>说死锁只能在多表场景出现。</strong>单表不同顺序更新不同行一样能死锁，间隙冲突也是单表内的。</li><li><strong>忽略「没有索引」这个放大器。</strong>没走索引时锁的范围是全表扫到的所有行，死锁概率被显著放大。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MySQL 锁全解：从行锁到死锁，一次讲透所有面试考点', url: 'https://devpress.csdn.net/v1/article/detail/161293608', note: '把死锁的产生条件、排查方式（SHOW ENGINE INNODB STATUS）、避免手段列为锁篇收尾必答' },
+      { title: 'MySQL 面试题：存储引擎、索引、事务与复制', url: 'https://www.yestotheoffer.com/zh/blogs/mysql-interview-questions', note: '死锁题的标准追问是「应用应该怎么做」，答案落在重试和访问顺序' }
+    ],
+    refs: [
+      { title: 'MySQL 8.4 Reference Manual - Deadlocks in InnoDB', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks.html', supports: '死锁定义；可按相反顺序锁多表或锁索引区间与间隙产生；官方给出四条降低死锁的建议；死锁概率不受隔离级别影响；检测默认开启并回滚一个事务；关闭检测则依赖 innodb_lock_wait_timeout；应用必须处理重试；SHOW ENGINE INNODB STATUS 看最近一次；innodb_print_all_deadlocks 打印全部' },
+      { title: 'MySQL 8.4 Reference Manual - InnoDB Locking', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-locking.html', supports: '间隙锁彼此兼容、只与插入意向锁冲突，是间隙类死锁的成因' }
+    ]
+  },
+  {
+    id: 'mysql-slow-sql-tuning',
+    title: '一条慢 SQL，你会怎么排查和优化？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '13:43',
+    read: 8,
+    hot: true,
+    tags: ['MySQL', '慢查询', 'SQL优化', '排查流程'],
+    summary: '按「定位 → 看计划 → 判断瓶颈 → 分层优化」四步走，先确认是锁等待还是真的扫描多。优化顺序是先改 SQL 和索引，最后才考虑加缓存、分库分表。',
+    sections: [
+      { h: '30 秒速答', html: '<p>给一套可复述的四步流程：</p><ol><li><strong>定位</strong>：慢查询日志找出来源，<code>mysqldumpslow</code> 归类去重，先看出现次数多、总耗时高的，而不是单次最慢的。</li><li><strong>看计划</strong>：<code>EXPLAIN</code> 看 <code>type</code>、<code>key</code>、<code>rows</code>、<code>Extra</code>，判断是没走索引、走了但扫太多、还是要额外排序建临时表。</li><li><strong>判断瓶颈在哪一层</strong>：先看 <code>Lock_time</code> 高不高——高说明不是查询慢，是等锁；再看 <code>Rows_examined</code> 与 <code>Rows_sent</code> 的比例，比例悬殊说明扫了大量无用行。</li><li><strong>分层优化</strong>：SQL 改写 → 索引设计 → 表结构 → 架构（缓存、读写分离、归档、分片）。顺序别倒过来。</li></ol><p>一句话结论：<strong>「加索引」不是第一反应，先证明瓶颈确实在扫描行数上。</strong></p>' },
+      { h: '展开：每一步具体看什么', html: '<p><strong>第一步：慢日志怎么开、怎么看。</strong>几个官方细节值得记住——慢查询日志<strong>默认是关闭的</strong>；<code>long_query_time</code> 最小值 0、<strong>默认 10 秒</strong>；默认不记录管理语句，也<strong>不记录不走索引的查询</strong>，要记需要打开 <code>log_queries_not_using_indexes</code>。最后这条要小心：官方明确警告打开后日志会快速增长，可以用 <code>log_throttle_queries_not_using_indexes</code> 限制每分钟条数。</p><p>日志里每行有四个基础字段：<code>Query_time</code>（执行秒数）、<code>Lock_time</code>（拿锁耗时）、<code>Rows_sent</code>（返回给客户端的行数）、<code>Rows_examined</code>（Server 层检查的行数）。官方特别说明两点：<strong>获取初始锁的时间不算进执行时间</strong>，以及语句是执行完、锁都释放后才写日志的，所以日志顺序可能和执行顺序不同。</p><p><strong>第二步：EXPLAIN 主要看四个地方。</strong></p><ul><li><code>type</code>：出现 <code>ALL</code> 就是全表扫描，<code>index</code> 是扫整个索引，都算信号。</li><li><code>key</code> 是 <code>NULL</code>：没走索引，或者优化器主动放弃了。</li><li><code>rows</code>：官方说这是「认为必须检查的行数」，InnoDB 下是估算值，可能不准。</li><li><code>Extra</code>：<code>Using filesort</code> 表示额外排序、<code>Using temporary</code> 表示建了临时表，官方直接建议盯住这两个值。</li></ul><p><strong>第三步：区分「扫得多」和「等得久」。</strong>如果 <code>Rows_examined</code> 十万、<code>Rows_sent</code> 二十，问题是扫描；如果 <code>Rows_examined</code> 只有几十但 <code>Query_time</code> 几十秒、<code>Lock_time</code> 很高，问题是锁等待，去查长事务和没提交的事务，加索引一点用都没有。</p><p><strong>第四步：分层优化，从便宜到贵。</strong></p><ul><li><strong>SQL 改写</strong>：去掉列上的函数和运算、避免隐式类型转换、<code>SELECT *</code> 换成具体列、大 <code>IN</code> 拆批、深分页改游标或延迟关联。</li><li><strong>索引</strong>：补联合索引（等值列在前、范围列在后）、做成覆盖索引、利用索引下推减少回表、确认 <code>ORDER BY</code> 能复用索引顺序。</li><li><strong>表结构</strong>：字段类型收窄（能 <code>INT</code> 不用 <code>BIGINT</code>，能 <code>TINYINT</code> 不用 <code>INT</code>）、大字段拆表、冗余高频字段。</li><li><strong>架构</strong>：热点查询加缓存、读走从库、历史数据归档、超大表分片。</li></ul>' },
+      { h: '场景与取舍', html: '<p><strong>有些「慢」是优化器故意的。</strong>官方说得很清楚：当查询需要访问表里大部分行时，<strong>顺序读比走索引更快</strong>，因为顺序读把磁盘寻道降到最低。所以「明明有索引却不走」不一定是坏事，可能是优化器算过成本。硬加 <code>FORCE INDEX</code> 有时反而更慢。</p><p><strong>加索引的代价要能说出来。</strong>每个索引都是一棵树：占空间、每次写入要维护、更新索引列还要改索引页。<strong>一个高频更新的表上堆五六个索引，写入性能会明显下降。</strong>所以面试回答「加索引」之后，一定要补一句「要评估写放大和空间成本」。</p><p><strong>改不动 SQL 的时候怎么办。</strong>老系统里 SQL 在存储过程或 ORM 生成，改代码风险大。可以做的是：加覆盖索引让原 SQL 少回表；用 <code>optimizer_switch</code> 或 index hint 引导执行计划；在上层加缓存把 QPS 压下去；把报表类查询挪到只读从库。</p><p><strong>什么情况优化到头了。</strong>单表几亿行、查询模式又多又散，索引怎么建都是「顾此失彼」。这时该谈的是分区、归档、冷热分离、分库分表——但要先说清代价：分片键选错会比优化前更惨，跨片查询和分布式事务都是新问题。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么找到最该优化的那条 SQL？</strong>别只看单次最慢的。按「总耗时 = 单次耗时 × 调用次数」排，一个 200ms 但每秒调 100 次的 SQL，比一个 5 秒但一天一次的重要得多。<code>mysqldumpslow</code> 就是干这个的——按模式归类并统计次数与耗时。</li><li><strong><code>rows</code> 不准怎么办？</strong>它是基于统计信息的估算。统计信息旧了就 <code>ANALYZE TABLE</code> 更新；想确认真实行数用 <code>EXPLAIN ANALYZE</code>，它会真的执行语句，输出每个迭代器的实际返回行数和耗时。</li><li><strong><code>EXPLAIN ANALYZE</code> 和 <code>EXPLAIN</code> 的区别？</strong>前者会真的执行语句，给出实际耗时和实际行数，用来对比「优化器以为的」和「实际发生的」；官方明确它只支持 <code>TREE</code> 格式，且可以用 <code>KILL QUERY</code> 中断。</li><li><strong>索引建了还是慢？</strong>三种可能：类型不匹配导致用不上；用了但回表太多（该做覆盖索引）；用了但排序还在 filesort（索引顺序和 <code>ORDER BY</code> 对不上）。</li><li><strong><code>count(*)</code> 慢怎么办？</strong>InnoDB 不存精确行数，要真数。业务上能用近似值（<code>SHOW TABLE STATUS</code> 的 rows）或计数表就用，别每页都精确 <code>count</code>。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>上来就说加索引。</strong>没确认瓶颈在扫描行数之前，加索引可能是无效动作。</li><li><strong>忽略 <code>Lock_time</code>。</strong>锁等待被当成慢查询，方向完全错了。</li><li><strong>以为慢日志默认开着。</strong>官方明确默认关闭、<code>long_query_time</code> 默认 10 秒。生产上不主动调，根本抓不到 200ms 的「慢」查询。</li><li><strong>只优化单条最慢的 SQL。</strong>不看调用次数，优化收益可能接近于零。</li><li><strong>强行 <code>FORCE INDEX</code>。</strong>优化器选全表扫有时是对的，硬改会翻车。</li><li><strong>只谈技术手段，不谈代价。</strong>不提写放大、空间、分片复杂度，显得没做过真实系统。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '常考题：生产环境出现慢 SQL，该如何优化？', url: 'https://stack.i-tudou.com/devpedia-hub/interview/career-planning/knowledge-notes/mysql/slow-sql-optimization-interview.html', note: '这类题的标准答法是「定位 → 分析 → 索引 → SQL 改写 → 架构」，并强调不要一上来就加索引' },
+      { title: 'MySQL 常见面试题汇总', url: 'https://devpress.csdn.net/v1/article/detail/158837483', note: '把 EXPLAIN 分析、慢查询日志、优化建议列为 SQL 优化篇三段，说明考察是流程而非单点' }
+    ],
+    refs: [
+      { title: 'MySQL 8.4 Reference Manual - The Slow Query Log', url: 'https://dev.mysql.com/doc/refman/8.4/en/slow-query-log.html', supports: '慢日志默认关闭；long_query_time 默认 10 秒；默认不记录管理语句与不走索引的查询；log_throttle_queries_not_using_indexes 限流；获取初始锁时间不计入执行时间；Query_time/Lock_time/Rows_sent/Rows_examined 字段含义；mysqldumpslow 用于归类汇总' },
+      { title: 'MySQL 8.4 Reference Manual - How MySQL Uses Indexes', url: 'https://dev.mysql.com/doc/refman/8.4/en/mysql-indexes.html', supports: '当查询访问大部分行时顺序读比走索引更快，解释了优化器主动放弃索引的现象' },
+      { title: 'MySQL 8.4 Reference Manual - EXPLAIN Statement', url: 'https://dev.mysql.com/doc/refman/8.4/en/explain.html', supports: 'EXPLAIN ANALYZE 会实际执行语句并给出各迭代器的实际行数与耗时；仅支持 TREE 格式；可用 KILL QUERY 中断；ANALYZE TABLE 更新统计信息影响优化器选择' }
+    ]
+  },
+  {
+    id: 'mysql-explain',
+    title: 'EXPLAIN 怎么看？重点看哪几列？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '13:41',
+    read: 6,
+    hot: true,
+    tags: ['MySQL', 'EXPLAIN', '执行计划', 'SQL优化'],
+    summary: '按「type 看访问方式 → key 看用没用索引 → key_len 看用了几列 → rows 看扫多少 → Extra 看有没有额外排序或临时表」这个顺序读，一列一列对症。',
+    sections: [
+      { h: '30 秒速答', html: '<p>五列定生死，按这个顺序看：</p><ol><li><code>type</code>：访问方式。<code>ALL</code> 是全表扫、<code>index</code> 是扫全索引，都算差；<code>range</code>、<code>ref</code>、<code>eq_ref</code>、<code>const</code> 依次变好。</li><li><code>key</code>：实际用了哪个索引。是 <code>NULL</code> 就是没用索引。</li><li><code>key_len</code>：用了几列、多长。联合索引上这个值能算出「到底用上了前几列」。</li><li><code>rows</code>：估算要检查多少行。越小越好，但它是估算值。</li><li><code>Extra</code>：<code>Using filesort</code>（额外排序）、<code>Using temporary</code>（建临时表）是两个红灯；<code>Using index</code> 是绿灯（覆盖索引）；<code>Using index condition</code> 是索引下推。</li></ol><p>一句话结论：<strong><code>type</code> 和 <code>rows</code> 判断「扫得多不多」，<code>Extra</code> 判断「有没有额外开销」，<code>key_len</code> 判断「索引用得够不够」。</strong></p>' },
+      { h: '展开：type 的完整排序和各列细节', html: '<p><strong><code>type</code> 的官方排序。</strong>官方原文说这个列表是「从最好到最差」排列的，完整是：<code>system</code> → <code>const</code> → <code>eq_ref</code> → <code>ref</code> → <code>fulltext</code> → <code>ref_or_null</code> → <code>index_merge</code> → <code>unique_subquery</code> → <code>index_subquery</code> → <code>range</code> → <code>index</code> → <code>ALL</code>。</p><p>几个要能解释清楚：</p><ul><li><code>const</code>：最多一行匹配，优化阶段就能定下来。</li><li><code>eq_ref</code>：联表时用唯一索引或主键匹配，每行只匹配一行——这是联表能达到的最好情况。</li><li><code>ref</code>：用非唯一索引的等值匹配，可能匹配多行。</li><li><code>range</code>：索引范围扫描，<code>&gt;</code>、<code>&lt;</code>、<code>BETWEEN</code>、<code>IN</code> 都归这。</li><li><code>index</code>：扫整个索引树。比 <code>ALL</code> 好一点（索引通常比表小），但仍然是把索引全扫一遍。</li><li><code>ALL</code>：全表扫，最差。</li></ul><p><strong><code>key</code> 和 <code>possible_keys</code> 不一致说明什么。</strong><code>possible_keys</code> 是「理论上能用的索引」，<code>key</code> 是「实际选的」。官方还提了个反直觉的情况：<code>key</code> 里可能出现不在 <code>possible_keys</code> 中的索引——因为查询要的列全在这个索引里，虽然不能用来定位行，但扫这个索引比扫表便宜。这就是覆盖索引的另一种体现。</p><p><strong><code>key_len</code> 怎么算。</strong>它是实际使用的键长度，可以推断联合索引用了几列。有个官方细节：<strong>允许 NULL 的列，键长度会比 NOT NULL 多 1 字节</strong>。所以看到 <code>key_len</code> 差了 1，可能只是因为多了一列且这列可空。</p><p><strong><code>rows</code> 和 <code>filtered</code>。</strong><code>rows</code> 是估算的检查行数，InnoDB 下是估算值。官方说 <code>rows × filtered</code> 才是「和下一张表关联的行数」。所以 <code>filtered</code> 很低（比如 10%）说明这个条件下大部分行会被过滤掉——如果它在索引里就能过滤（ICP），收益会很大。</p>' },
+      { h: '场景与取舍', html: '<p><strong>看到 <code>Using filesort</code> 怎么办。</strong>先确认能不能让 <code>ORDER BY</code> 复用索引顺序。官方列了用不上索引的几种典型情况：<code>ORDER BY</code> 的列来自不同索引、在索引里不连续、排序用的索引和取行用的索引不是同一个、排序里带表达式（<code>ORDER BY ABS(key)</code>）、只索引了列的前缀。<strong>对策</strong>：把 <code>WHERE</code> 的等值列和 <code>ORDER BY</code> 的列组成联合索引，等值在前。</p><p><strong>看到 <code>Using temporary</code> 怎么办。</strong>官方说典型场景是 <code>GROUP BY</code> 和 <code>ORDER BY</code> 用了不同的列。可以尝试让分组和排序复用同一个索引顺序，或者用 <code>ORDER BY NULL</code> 去掉不需要的排序（注意 MySQL 8.4 起 <code>GROUP BY</code> 不再隐式排序，这个技巧基本失效了）。</p><p><strong>估算和实际差很远怎么办。</strong><code>EXPLAIN</code> 给的是估算，<code>rows</code> 基于统计信息。统计信息过期就 <code>ANALYZE TABLE</code>；想确认真实情况用 <code>EXPLAIN ANALYZE</code>——官方说它会执行语句，输出每个迭代器的实际返回行数、首次出结果的时间、各迭代器耗时。注意它只支持 <code>TREE</code> 格式，且会真的跑一遍，别在大表上随手执行。</p><p><strong>格式选择。</strong><code>TRADITIONAL</code> 表格最常用；<code>JSON</code> 能看成本明细；<code>TREE</code> 更像执行树，配合 <code>ANALYZE</code> 只能用它。</p>' },
+      { h: '高频追问', html: '<ul><li><strong><code>type=index</code> 和 <code>ALL</code> 有什么区别？</strong><code>index</code> 扫的是整棵索引树，<code>ALL</code> 扫的是整张表。索引通常比表小（尤其覆盖索引），所以 <code>index</code> 略好，但本质都是全扫。</li><li><strong><code>key</code> 是 <code>NULL</code> 但有 <code>Using where</code> 说明什么？</strong>没走索引，靠 <code>WHERE</code> 逐行过滤。基本上是全表扫。</li><li><strong><code>Using index</code> 和 <code>Using index condition</code> 能同时出现吗？</strong>一般不会。官方明确说用了 ICP 时显示 <code>Using index condition</code> 而不显示 <code>Using index</code>，因为 ICP 的前提是还要读整行。</li><li><strong><code>filtered</code> 有什么用？</strong>看条件下推的效率。值越低说明越多的行在这个条件上被过滤，如果这些条件能用索引判断（ICP），收益明显。</li><li><strong>为什么 <code>rows</code> 很小但查询还是慢？</strong>可能瓶颈不在扫描，而在排序、临时表、回表随机 IO、或者锁等待。看 <code>Extra</code> 和慢日志的 <code>Lock_time</code>。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>只看 <code>type</code> 不看 <code>rows</code>。</strong><code>type=range</code> 也可能扫一百万行。</li><li><strong>把 <code>type</code> 的排序背错。</strong>官方顺序里 <code>range</code> 比 <code>index</code> 好，但比 <code>index_merge</code> 差——别记成「range 一定优于 index」这种孤立的结论。</li><li><strong>把 <code>rows</code> 当真实行数。</strong>官方明确 InnoDB 下是估算，可能不准。</li><li><strong>在线上大表随手跑 <code>EXPLAIN ANALYZE</code>。</strong>它会真的执行语句。</li><li><strong>看到 <code>Using filesort</code> 就以为一定会落盘。</strong>它可能完全在内存里完成，关键是 <code>sort_buffer_size</code> 够不够；落盘与否要看优化器 trace 里的 <code>filesort_summary</code>。</li><li><strong>以为 <code>key</code> 一定来自 <code>possible_keys</code>。</strong>官方明确可能是另一个覆盖索引。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MySQL 常见面试题汇总', url: 'https://devpress.csdn.net/v1/article/detail/158837483', note: 'EXPLAIN 关键字段（type、key、rows、Extra）被列为 SQL 优化篇必答，并强调 type 从差到好的排序' },
+      { title: 'MySQL 面试通关指南：30 个高频问题深度解析', url: 'https://cloud.baidu.com/article/5702601', note: '把「通过 EXPLAIN 分析执行计划，重点关注 type 与 key」写成固定话术，说明考察点在读数方法' }
+    ],
+    refs: [
+      { title: 'MySQL 8.4 Reference Manual - EXPLAIN Output Format', url: 'https://dev.mysql.com/doc/refman/8.4/en/explain-output.html', supports: 'type 取值从最好到最差的官方顺序；possible_keys 与实际 key 可能不同、key 可能来自覆盖索引；key_len 可判断用了几列、可空列多 1 字节；rows 为 InnoDB 估算值；rows × filtered 为与下一表关联的行数；Using index / Using where / Using filesort / Using temporary / Using index condition 的官方定义；官方建议盯住 filesort 与 temporary' },
+      { title: 'MySQL 8.4 Reference Manual - ORDER BY Optimization', url: 'https://dev.mysql.com/doc/refman/8.4/en/order-by-optimization.html', supports: '无法用索引满足 ORDER BY 时执行 filesort；官方列出用不上索引的多种情况；sort_buffer_size 与临时文件；EXPLAIN 的 Using filesort 指示是否走索引排序' },
+      { title: 'MySQL 8.4 Reference Manual - EXPLAIN Statement', url: 'https://dev.mysql.com/doc/refman/8.4/en/explain.html', supports: 'EXPLAIN ANALYZE 实际执行并输出各迭代器实际行数与耗时；仅支持 TREE 格式；可用 KILL QUERY 终止' }
+    ]
+  },
+  {
+    id: 'mysql-deep-pagination',
+    title: '深分页 LIMIT 100000, 20 为什么慢？怎么优化？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '13:39',
+    read: 6,
+    hot: false,
+    tags: ['MySQL', '深分页', 'LIMIT', '延迟关联'],
+    summary: '慢的原因是语义决定的：必须先产出前 10 万行再丢掉，加索引也省不掉这个前提。三种解法：游标分页、延迟关联、业务上限页数。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>为什么慢</strong>：<code>LIMIT 100000, 20</code> 的语义是「跳过前 10 万行，取 20 行」。要跳过就得先知道前 10 万行是什么，所以数据库必须先定位或产出这 10 万行，再把它们扔掉。<strong>成本随 offset 线性增长，加索引也改变不了「必须走过前 10 万行」这个前提</strong>——最多是让走过的过程变快一点。</p><p>如果是 <code>ORDER BY 非索引列</code>，还要更贵：得先把所有匹配行排序，才能知道前 10 万行是谁。</p><p><strong>三种解法</strong>：</p><ul><li><strong>游标分页（keyset）</strong>：<code>WHERE id &gt; 上一页最后一条 ORDER BY id LIMIT 20</code>，每次都是索引定位，扫的行数和页码无关。</li><li><strong>延迟关联</strong>：子查询在覆盖索引上拿到 20 个主键，再回表取整行，减少宽行回表次数。</li><li><strong>业务限制</strong>：干脆不让人翻到第 5000 页，加筛选条件或改用搜索。</li></ul>' },
+      { h: '展开：慢在哪一步，三种解法各解决什么', html: '<p><strong>先说官方对 LIMIT 的优化，正好能反证这个问题。</strong>官方在 LIMIT 优化页说：<code>LIMIT</code> 配合 <code>ORDER BY</code> 时，「找到排序结果的前 <code>row_count</code> 行就停止排序，而不是排完整个结果」。<strong>这个措辞值得琢磨：<code>row_count</code> 是 <code>LIMIT</code> 最后要返回的行数（即 <code>LIMIT M,N</code> 里的 N），不是 offset + N。</strong>所以 <code>LIMIT 20</code> 能提前终止，而 <code>LIMIT 100000, 20</code> 实际要产出 100020 行才敢停。提前终止这个优化在大 offset 下基本失效，这就是深分页慢的结构性原因。</p><p><strong>解法一：游标分页。</strong>把「第几页」换成「从哪一条之后」：</p><pre><code>-- 慢：扫描量随 offset 增长\nSELECT id, order_no, created_at FROM orders\nORDER BY id LIMIT 100000, 20;\n\n-- 快：索引定位，扫 20 行\nSELECT id, order_no, created_at FROM orders\nWHERE id &gt; 100000\nORDER BY id LIMIT 20;</code></pre><p>代价很明确：<strong>不能跳页</strong>。用户要从第 1 页直接跳第 5000 页，游标分页做不到。另外如果排序字段有重复值，必须用「排序字段 + 主键」做二元组游标，否则同一秒创建的订单会漏或重。</p><p><strong>解法二：延迟关联。</strong>核心是「先只取主键，再回表」：</p><pre><code>SELECT o.* FROM orders o\nINNER JOIN (\n  SELECT id FROM orders ORDER BY created_at LIMIT 100000, 20\n) t ON o.id = t.id;</code></pre><p>子查询只取 <code>id</code>，如果 <code>created_at</code> 有索引，这一步走的是覆盖索引，不需要回表；外层只对 20 个 id 回表。<strong>它没有消除「扫 10 万行」的成本，消除的是「10 万次宽行回表」的成本。</strong>所以它在大宽表上收益明显，在窄表上收益有限。</p><p><strong>解法三：业务层限制。</strong>官方在 LIMIT 优化页提醒过一件事：查询结果里如果有 <code>ORDER BY</code> 列相同的行，返回顺序是不确定的，加 <code>LIMIT</code> 前后可能不一致。要稳定就得多带一个唯一列排序，比如 <code>ORDER BY category, id</code>。这提示了一件事：<strong>分页本身要求全序，没有唯一键参与排序的分页结果是不稳定的</strong>——这比性能问题更该先修。</p>' },
+      { h: '场景与取舍', html: '<p><strong>后台管理列表</strong>：通常需要跳页、需要总数。用延迟关联 + 限制最大页数（比如只允许翻到第 100 页），报表类需求引导用户加时间范围筛选。</p><p><strong>App 信息流</strong>：天然是「下拉加载更多」，用游标分页最合适，性能稳定、不会因为别人插入数据导致重复项。</p><p><strong>导出场景</strong>：不要用分页导。改用按主键区间分批拉（<code>WHERE id BETWEEN ? AND ?</code>），每批几千行，避免长事务和大结果集。</p><p><strong>要不要真的返回总数。</strong><code>COUNT(*)</code> 在 InnoDB 上要真扫。如果前端只需要「有没有下一页」，用 <code>LIMIT n+1</code> 多取一条来判断，比 count 便宜得多。</p><p>取舍总结：<strong>游标分页性能最好但不能跳页；延迟关联兼容跳页但仍有扫描成本；限制页数最省事但影响产品体验。</strong>这三个不是互斥的，实际项目里常常是「默认游标 + 后台延迟关联 + 全局最大页数」。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>加了索引为什么还慢？</strong>索引只让「走过前 10 万行」更快，不能让这 10 万行走掉。如果 <code>ORDER BY</code> 的列没索引，还要额外排序，更慢。</li><li><strong><code>LIMIT 100000, 20</code> 和 <code>LIMIT 20 OFFSET 100000</code> 有区别吗？</strong>没有，是同一种语法的两种写法。</li><li><strong>延迟关联为什么有效？</strong>把「扫描 10 万行宽行」变成「扫描 10 万行索引条目 + 20 次回表」。索引条目比整行小得多，顺序 IO 也便宜。</li><li><strong>游标分页的排序字段有重复怎么办？</strong>用 <code>(排序字段, 主键)</code> 联合游标，条件写成 <code>WHERE (created_at, id) &gt; (?, ?)</code>，并建对应联合索引。</li><li><strong>能靠 <code>SQL_CALC_FOUND_ROWS</code> 省一次查询吗？</strong>不建议。官方在 LIMIT 优化页提到这个选项，但同时说明了代价：一旦用它，MySQL <strong>就不能在取够所需行数后提前终止</strong>，必须把结果算完。这通常比单独跑一次 <code>COUNT</code> 更慢。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>说「加索引就能解决深分页」。</strong>索引只降低单位成本，不改变线性增长的扫描量。</li><li><strong>把延迟关联说成「消除了扫描」。</strong>它消除的是宽行回表，索引仍然要扫过 offset 那么多条。</li><li><strong>忽略「返回顺序不确定」这个前提。</strong><code>ORDER BY</code> 列有重复值时，翻页可能漏数据或重复，先给排序加唯一列。</li><li><strong>游标分页还用 offset 语义做前端交互。</strong>游标不能跳页，产品上要先对齐。</li><li><strong>以为官方给过「大 offset 慢」的定量结论。</strong>官方 LIMIT 优化页讲的是「提前终止排序」等机制，深分页的性能问题是工程实践总结，别假称引用。</li><li><strong>导出用分页。</strong>深分页导出既慢又可能因为并发写入漏数据。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'LIMIT 分页的性能优化：深分页到底慢在哪？', url: 'https://cloud.tencent.com/developer/article/2668083', note: '明确把「OFFSET 越大越慢、加索引也没用」作为核心考点，并给出游标分页、延迟关联、范围分页三种方案' },
+      { title: '常见 SQL 优化手段总结', url: 'https://github.com/Chewji9875/JavaGuide/raw/refs/heads/main/docs/high-performance/sql-optimization.md', note: '深度分页优化被列为独立小节，给出范围查询/子查询/延迟关联/覆盖索引四种方案与适用场景对比' }
+    ],
+    refs: [
+      { title: 'MySQL 8.4 Reference Manual - LIMIT Query Optimization', url: 'https://dev.mysql.com/doc/refman/8.4/en/limit-optimization.html', supports: 'LIMIT 与 ORDER BY 组合时找到前 row_count 行就停止排序（注意不含 offset）；排序字段有重复值时返回顺序不确定，可加唯一列使排序确定；SQL_CALC_FOUND_ROWS 会阻止提前终止' },
+      { title: 'MySQL 8.4 Reference Manual - ORDER BY Optimization', url: 'https://dev.mysql.com/doc/refman/8.4/en/order-by-optimization.html', supports: '无法用索引满足排序时执行 filesort；结果集过大时使用临时文件与 merge passes；形如 ORDER BY 非索引列 LIMIT N 的查询适合纯内存 filesort' }
+    ]
+  },
+  {
+    id: 'mysql-index-design',
+    title: '索引是不是越多越好？怎么判断一个字段该不该建索引？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '13:37',
+    read: 6,
+    hot: false,
+    tags: ['MySQL', '索引设计', '选择性', '冗余索引'],
+    summary: '判断标准是「这个索引能不能以足够小的代价换来足够多的查询收益」。选择性、查询频次、写入代价三者一起算，别只看其中一条。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>不是越多越好。</strong>每个索引都是一棵独立的 B+ 树：占磁盘、占 buffer pool、每次 INSERT/UPDATE/DELETE 都要维护。索引堆多了，写入会明显变慢，优化器选错索引的概率也会上升。</p><p><strong>该建索引的四个信号：</strong></p><ul><li>字段经常出现在 <code>WHERE</code> 的等值或范围条件里。</li><li>字段经常用于 <code>ORDER BY</code> / <code>GROUP BY</code>，建了就能免掉 filesort 或临时表。</li><li>字段是 JOIN 的关联列，且两边类型、字符集一致。</li><li>需要唯一性约束（唯一索引顺便提供了索引能力）。</li></ul><p><strong>不该建或要慎建的四个信号：</strong></p><ul><li>选择性极低：性别、状态、是否删除这类只有几个值的列，单独建索引基本没用。</li><li>更新极其频繁：每次更新都要维护索引页。</li><li>表很小：官方明确说小表上索引不重要。</li><li>已经有更左前缀的联合索引能覆盖它。</li></ul>' },
+      { h: '展开：选择性、联合索引顺序、冗余判断', html: '<p><strong>选择性怎么算。</strong>选择性的本质是「这个条件能过滤掉多少行」，常用近似算法是 <code>count(distinct col) / count(*)</code>。等于 1 说明每行都不同（像主键），过滤能力最强；接近 0 说明大量重复，过滤能力弱。</p><p>官方在讲索引使用时给了判断原则：多个索引可选时，MySQL 通常选「能找到最少行数」的那个，也就是<strong>最有选择性的索引</strong>。这条原则同样适用于联合索引内部的列顺序——等值条件下，选择性高的列放前面能让定位区间更窄。</p><p>获取选择性不必自己扫表，<code>SHOW INDEX FROM t</code> 里的 <code>Cardinality</code> 列就是优化器 estimated 的不同值个数。注意它是估算，表数据变化大时会失真，必要时 <code>ANALYZE TABLE</code> 刷新。</p><p><strong>联合索引的列顺序，三条规则按优先级。</strong></p><ol><li><strong>等值列在前，范围列在后。</strong>范围列（<code>&gt;</code>、<code>&lt;</code>、<code>BETWEEN</code>、<code>IN</code>、左模糊）一旦出现，它后面的列就无法再用于定位。</li><li><strong>等值列内部，选择性高的在前。</strong>这不是绝对的——如果两列的选择性差距不大，把「最常单独查询的那一列」放最前面收益更大，因为它能单独被最左前缀命中。</li><li><strong>排序/分组列尽量跟上。</strong><code>WHERE user_id=? ORDER BY created_at DESC</code>，建 <code>(user_id, created_at)</code> 就同时解决了过滤和排序。</li></ol><p><strong>冗余索引怎么识别。</strong>有 <code>(a, b)</code> 时，单独的 <code>(a)</code> 在功能上是冗余的——<code>(a, b)</code> 的最左前缀就是 <code>(a)</code>，能覆盖 <code>(a)</code> 的所有查询。但要注意一个反面的细节：<strong><code>(a, b)</code> 比 <code>(a)</code> 占空间更大</strong>，如果只查 a 的请求占绝大多数、且对内存敏感，单列索引反而可能更划算。所以「冗余」是功能层面的判断，要不要删还得看成本和访问模式。</p><p><strong>前缀索引的取舍。</strong>官方说某些数据类型可以只索引列的前缀（比如只索引前 20 个字符）。好处是索引小、写入快；代价是<strong>无法用于覆盖索引</strong>（拿不到完整值），也<strong>无法用于排序</strong>——官方在 <code>ORDER BY</code> 优化页明确说只索引了列前缀时无法完整解析排序顺序，仍然要 filesort。</p>' },
+      { h: '场景与取舍', html: '<p><strong>低选择性列的真正用法。</strong>「状态」这种列单独建索引确实没意义，但如果它和其他列组合，价值就出来了：<code>(status, created_at)</code> 上查「待处理且最近创建的任务」，status 过滤掉 90%、created_at 提供顺序，一次索引扫描搞定。所以不是「低选择性不能建索引」，而是「不要单独建」。</p><p><strong>索引和 buffer pool 的关系。</strong>索引页也要占内存。索引过多会把真正热的数据页挤出 buffer pool，导致物理读上升。这是「索引越多越慢」最隐蔽的一条路径——从 EXPLAIN 上看不出来，得看 <code>Innodb_buffer_pool_reads</code> 这类指标。</p><p><strong>主键设计。</strong>官方明确说主键短对二级索引有利，因为二级索引的每条记录都复制一份主键。所以：能用 <code>BIGINT</code> 不用长字符串，能用自增不用随机 UUID（自增还能避免随机插入导致的页分裂）。分库分表场景才需要分布式 ID，那时要在「短」和「全局唯一有序」之间取舍。</p><p><strong>什么时候该删索引。</strong>长期没被用到的索引纯属负担。可以从 <code>performance_schema</code> 的索引使用统计里找从来没被读过的索引，或者用 <code>sys.schema_unused_indexes</code> 视图。删之前务必确认没有隐性依赖（比如某个低频但关键的报表查询）。</p><p>取舍的总结一句话：<strong>索引是「用写放大和空间换读性能」的交易，每个索引都要能说清它为哪几个查询服务。</strong></p>' },
+      { h: '高频追问', html: '<ul><li><strong>区分度低就绝对不能建索引吗？</strong>单独建基本没意义，但作为联合索引的一部分可以很有价值——尤其是配合排序列。</li><li><strong>一个表最多能建多少索引？</strong>联合索引官方说最多 16 列。索引数量没有绝对上限，但实际超过五六个就该审视设计，写入会明显受影响。</li><li><strong>多个单列索引和联合索引选哪个？</strong>官方说两个单列索引时优化器会尝试 index merge，或者选最有选择性的那个。但 index merge 不如联合索引稳定高效，查询模式固定时优先联合索引。</li><li><strong>为什么 JOIN 的两边类型要一致？</strong>官方明确：类型不一致、字符集不一致（比如 <code>utf8mb4</code> 对 <code>latin1</code>）都会让索引失效。这也是「隐式转换导致索引失效」的根源。</li><li><strong>字符串字段建索引有什么讲究？</strong>长字符串用前缀索引省空间，代价是不能覆盖索引、不能用于排序；如果这个字段还要参与唯一约束，前缀索引就不可靠了。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>说「索引越多查询越快」。</strong>忽略写放大、空间和 buffer pool 挤占。</li><li><strong>只看选择性不看看查询频次。</strong>选择性完美但一年查一次的索引不值得建；选择性一般但每秒查一千次的值得优化。</li><li><strong>给「性别」「是否删除」单独建索引。</strong>这是最经典的错误示范。</li><li><strong>认为有 <code>(a,b)</code> 就一定该删 <code>(a)</code>。</strong>功能上冗余，但空间和访问模式可能让它更划算，要具体算。</li><li><strong>用 <code>Cardinality</code> 当精确值。</strong>它是估算，会有偏差。</li><li><strong>忽略字符集和类型一致性。</strong>JOIN 两侧类型或字符集不一致时，索引直接失效，建了也白建。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MySQL 面试通关指南：30 个高频问题深度解析', url: 'https://cloud.baidu.com/article/5702601', note: '把「只为高频查询的 20% 字段建索引」「索引维护成本」写成原则，说明考察点在权衡而非罗列' },
+      { title: 'MySQL 常见面试题汇总', url: 'https://devpress.csdn.net/v1/article/detail/158837483', note: '索引优化原则里列出最左前缀、覆盖索引、前缀索引、避免在索引列上计算等条目' }
+    ],
+    refs: [
+      { title: 'MySQL 8.4 Reference Manual - How MySQL Uses Indexes', url: 'https://dev.mysql.com/doc/refman/8.4/en/mysql-indexes.html', supports: '多个索引可选时优先选能找到最少行的（最有选择性的）；小表或需访问大部分行的查询索引不重要；JOIN 两边类型与字符集需一致否则用不上索引；覆盖索引' },
+      { title: 'MySQL 8.4 Reference Manual - Multiple-Column Indexes', url: 'https://dev.mysql.com/doc/refman/8.4/en/multiple-column-indexes.html', supports: '联合索引最多 16 列；某些数据类型可只索引列前缀；只有两个单列索引时优化器尝试 index merge 或选最有选择性的索引' },
+      { title: 'MySQL 8.4 Reference Manual - Clustered and Secondary Indexes', url: 'https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html', supports: '主键长会让二级索引占用更多空间，短主键更有利' },
+      { title: 'MySQL 8.4 Reference Manual - ORDER BY Optimization', url: 'https://dev.mysql.com/doc/refman/8.4/en/order-by-optimization.html', supports: '只索引列前缀时索引无法完整解析排序顺序，仍需 filesort' }
+    ]
+  },
+  {
+    id: 'springmvc-execution-flow',
+    title: 'SpringMVC 的执行流程是怎样的？',
+    category: 'Spring',
+    date: '2026-12-02',
+    time: '14:20',
+    read: 6,
+    hot: true,
+    tags: ['SpringMVC', 'DispatcherServlet', 'HandlerMapping', 'HandlerAdapter'],
+    summary: '一句话：DispatcherServlet 收请求，HandlerMapping 找方法，HandlerAdapter 执行，返回值要么交给 ViewResolver 渲染，要么由 HttpMessageConverter 直接写回响应体。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>一句话版本</strong>：一个中央 Servlet（DispatcherServlet）接住所有请求，把「该调用哪个方法」交给 HandlerMapping，把「怎么调用这个方法」交给 HandlerAdapter；执行完看返回什么——返回视图名就交给 ViewResolver 渲染，标了 <code>@ResponseBody</code> 就交给 HttpMessageConverter 直接写响应体。</p><p><strong>官方对它的定位</strong>是前端控制器模式。官方原文：Spring MVC 和其他 Web 框架一样，围绕 front controller 模式设计，「一个中央 Servlet 提供共享的请求处理算法，真正的工作由可配置的委托组件完成」。这句话是这道题的总纲，其他细节都是它的展开。</p><p><strong>六个步骤</strong>：</p><ul><li>请求进入 DispatcherServlet（它按 Servlet 规范映射，通常映射到 <code>/</code>）。</li><li>HandlerMapping 按 URL、请求方法、请求头匹配出 handler，连同拦截器列表封装成执行链。</li><li>拦截器 <code>preHandle</code> 依次执行，返回 false 可中断整个链路。</li><li>HandlerAdapter 真正调用：解析参数、执行方法、处理返回值。</li><li>返回视图名 → ViewResolver 解析成 View 并渲染；返回对象且标了 <code>@ResponseBody</code> → HttpMessageConverter 写响应体。</li><li><code>postHandle</code> 在渲染前、<code>afterCompletion</code> 在渲染后执行；抛异常则由 HandlerExceptionResolver 接管。</li></ul>' },
+      { h: '展开：找方法和调方法为什么是两件事', html: '<p><strong>HandlerMapping 和 HandlerAdapter 必须分开，因为它们在回答两个不同的问题。</strong>前者回答「<code>GET /user/1</code> 该落到哪个方法」，后者回答「这个方法有一个 <code>@PathVariable</code> 参数、返回值要序列化成 JSON」这类调用细节。官方对 HandlerAdapter 的解释就一句：它的主要目的是「把 DispatcherServlet 从这些细节里屏蔽出来」。</p><p>官方列出的主要 HandlerMapping 实现有两个：<code>RequestMappingHandlerMapping</code>（支持 <code>@RequestMapping</code> 注解方法）和 <code>SimpleUrlHandlerMapping</code>（显式把 URI 模式注册到 handler）。日常写 Controller 时生效的是前者。</p><p><strong>参数解析和返回值处理都发生在 HandlerAdapter 里，不在 Controller 里。</strong>这就是为什么自定义参数类型要实现 <code>HandlerMethodArgumentResolver</code>、自定义返回处理要实现 <code>HandlerMethodReturnValueHandler</code>，而不是去改 DispatcherServlet。</p><p><strong>最关键的一个分叉：视图解析不是必经之路。</strong>官方对 ViewResolver 的定义是「把 handler 返回的、基于字符串的逻辑视图名，解析成真正用来渲染的 View」。反过来，标了 <code>@ResponseBody</code> 的方法返回的是数据，由 HttpMessageConverter 直接写进响应体，ViewResolver 完全不参与。前后端分离项目里，这整条视图链路是空转的。</p><p><strong>异常在哪一步被接住？</strong>官方说 <code>@ExceptionHandler</code> 在 Spring MVC 里的支持「构建在 DispatcherServlet 层的 HandlerExceptionResolver 机制之上」。异常不是 Controller 自己吞掉的，是分发过程捕获后交给解析器链处理。</p>' },
+      { h: '场景与取舍', html: '<p><strong>纯 JSON 接口（现在的主流）</strong>：实际链路是「HandlerMapping → HandlerAdapter → HttpMessageConverter」，ViewResolver 只在返回错误页时才可能用到。理解这一点，才不会在排查「返回值怎么变成了视图名」时找错方向。</p><p><strong>传统服务端渲染</strong>：ViewResolver 是核心，逻辑视图名到 JSP/Thymeleaf 的映射、前缀后缀都在这一层配。这时 <code>postHandle</code> 是往页面塞公共数据的最后机会，因为它拿得到 ModelAndView。</p><p><strong>需要统一记录耗时、加响应头</strong>：放拦截器。但要注意官方对异步请求的提醒——异步处理时主线程可能直接退出而不渲染，<code>postHandle</code> 和 <code>afterCompletion</code> 不会在那一刻被调用，等异步结果回来重新 dispatch 时才走完整套回调。按「回调一定执行」来写资源清理，在异步接口上会漏。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>HandlerMapping 找到的 handler 是什么？</strong>注解开发下是 <code>HandlerMethod</code>，里面包着 Bean 实例和方法引用，不是 Controller 对象本身。这一点决定了拦截器里能不能拿到方法上的注解。</li><li><strong>preHandle 返回 false 后，afterCompletion 还执行吗？</strong>只有已经返回过 true 的那些拦截器会执行。官方原话是：只有本拦截器的 preHandle 成功执行并返回 true 时，afterCompletion 才会被调用。</li><li><strong>多个拦截器的执行顺序？</strong>preHandle 按注册顺序正序，postHandle 和 afterCompletion 逆序。官方明确说「第一个拦截器最后被调用」。</li><li><strong>过滤器在哪一步？</strong>在 DispatcherServlet 之前，属于 Servlet 容器层，不参与这条链路的组件调度。</li><li><strong>九大组件到底是哪九个？</strong>见易错点，这题答错的比答对的多。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>把「九大组件」当官方术语。</strong>官方参考文档的 special bean types 表格只列了 7 个：HandlerMapping、HandlerAdapter、HandlerExceptionResolver、ViewResolver、LocaleResolver、MultipartResolver、FlashMapManager。而 DispatcherServlet 源码的 initStrategies 初始化了 9 个，多出 ThemeResolver（主题解析）和 RequestToViewNameTranslator（视图名翻译）。所以「九大组件」是数源码数出来的，不是文档定义过的概念。能说清这个差别，比背九个名字更有分量。</li><li><strong>说 preHandle 在 HandlerMapping 之前。</strong>官方明确：preHandle 是在 HandlerMapping 已确定合适 handler 之后、HandlerAdapter 调用 handler 之前。</li><li><strong>说 @ResponseBody 之后还会经过 ViewResolver。</strong>不会，两条路在 HandlerAdapter 处理返回值时就分叉了。</li><li><strong>把 DispatcherServlet 当 Filter。</strong>它是 Servlet。混淆多半来自「前置处理」这个直觉，但规范归属完全不同。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'SpringMVC 高频面试题库（执行流程、九大组件、拦截器与过滤器）', url: 'https://blog.51cto.com/u_16213613/14651617', note: '确认这几道题在面经里成组出现，流程被拆成九步讲' },
+      { title: '详细解析 SpringMVC 原理、架构与实战核心', url: 'https://gitcode.csdn.net/69bcfe8c0a2f6a37c598ebde.html', note: '常见追问包括 HandlerMapping 返回什么、HandlerAdapter 为什么存在' }
+    ],
+    refs: [
+      { title: 'Spring Framework Reference - DispatcherServlet', url: 'https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet.html', supports: '前端控制器模式；中央 Servlet 提供共享算法，实际工作由可配置的委托组件完成' },
+      { title: 'Spring Framework Reference - Special Bean Types', url: 'https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet/special-bean-types.html', supports: '官方表格列 7 个特殊 Bean；HandlerAdapter 的目的是屏蔽调用细节；ViewResolver 把逻辑视图名解析成 View' },
+      { title: 'HandlerInterceptor Javadoc', url: 'https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/servlet/HandlerInterceptor.html', supports: 'preHandle 在 HandlerMapping 之后、HandlerAdapter 之前；postHandle 在渲染前；afterCompletion 在渲染后且仅当 preHandle 返回 true' }
+    ]
+  },
+  {
+    id: 'springmvc-interceptor-vs-filter',
+    title: '拦截器 Interceptor 和过滤器 Filter 有什么区别？执行顺序怎样？',
+    category: 'Spring',
+    date: '2026-12-02',
+    time: '14:16',
+    read: 6,
+    hot: true,
+    tags: ['SpringMVC', 'Interceptor', 'Filter', 'Servlet'],
+    summary: 'Filter 属于 Servlet 规范、跑在 DispatcherServlet 之前、能替换 request/response；Interceptor 属于 Spring MVC、能拿到 handler 和容器里的 Bean、只能拦 Controller。顺序是 Filter → DispatcherServlet → Interceptor。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>三个维度就能说清</strong>：</p><ul><li><strong>归属</strong>：Filter 是 Servlet 规范的东西，配在 web.xml、<code>@WebFilter</code> 或注册成 Bean；Interceptor 是 Spring MVC 的，注册在 Spring 容器里，实现 <code>HandlerInterceptor</code>。</li><li><strong>位置</strong>：请求先过 Filter 链，才到 DispatcherServlet，再进 Interceptor 链，最后到 Controller。</li><li><strong>能力</strong>：Filter 更强，官方原话是「Filter 更强大，例如它允许替换向下传递的 request 和 response 对象」；Interceptor 只能做「预处理 + 阻止 handler 执行 + 后处理」。</li></ul><p><strong>一句话取舍</strong>：跟请求报文本身打交道（编码、压缩、跨域、缓存请求体）用 Filter；跟「哪个 Controller 方法」打交道（登录态、权限、方法级日志、耗时统计）用 Interceptor。</p>' },
+      { h: '展开：官方怎么描述两者的能力边界', html: '<p>官方 javadoc 里有一段几乎可以直接背的对比：<code>HandlerInterceptor</code> 和 Servlet Filter 基本相似，但相比之下它「只允许自定义预处理（并可以选择阻止 handler 本身执行）和自定义后处理」；而「Filter 更强大，例如它允许交换向下传递链条的 request 和 response 对象」。</p><p><strong>能否替换 request 对象，是两者最本质的差别。</strong>因为 request 的 body 只能读一次，凡是想「读一遍 body 再让后面继续读」的需求——签名校验、审计日志、防重放——都必须在 Filter 里包装一个可重复读的 request 传下去。Interceptor 的 preHandle 虽然跑在参数解析之前，但一旦在里把流读出来，后面 HandlerAdapter 解析 <code>@RequestBody</code> 时就是空的——所以同样躲不掉包装 request 这一步。</p><p><strong>完整执行顺序</strong>（按请求进入的方向）：</p><pre><code>Filter.doFilter 前半段\n  → DispatcherServlet\n    → Interceptor.preHandle（正序）\n      → Controller 方法\n    → Interceptor.postHandle（逆序，视图渲染前）\n    → 视图渲染\n    → Interceptor.afterCompletion（逆序，渲染后）\n  → Filter.doFilter 后半段（响应回来）</code></pre><p>三个回调的时机官方写得很死：preHandle 在 HandlerMapping 确定 handler 之后、HandlerAdapter 调用 handler 之前；postHandle 在 handler 实际执行之后、DispatcherServlet 渲染视图之前；afterCompletion 在请求处理完成、也就是视图渲染之后，「无论 handler 执行结果如何都会调用，因此可以做资源清理」——但有个前提：<strong>只有本拦截器的 preHandle 返回过 true 才会调用</strong>。</p>' },
+      { h: '场景与取舍', html: '<p><strong>该用 Filter 的</strong>：字符编码、CORS 响应头、GZIP 压缩、XSS 过滤、请求体缓存（签名/审计）、全站流量统计。这些的共同点是「不需要知道业务方法是谁」，而且往往要覆盖静态资源。</p><p><strong>该用 Interceptor 的</strong>：登录态校验、接口级权限、Controller 层耗时日志、给 Model 塞公共数据。它的优势是能拿到 <code>HandlerMethod</code>，可以读方法上的自定义注解——这是 AOP 之外的另一种「按注解生效」的实现方式。</p><p><strong>但官方明确不建议拿 Interceptor 当安全边界。</strong>原文说拦截器「并不适合作为安全层，因为它可能与注解式 Controller 的路径匹配产生不一致」，并建议用 Spring Security 或等价的、集成在 Servlet filter 链里、尽可能早执行的方式。这句话很值得在面试里说出来：很多项目用拦截器做权限，一旦出现路径匹配差异（比如后缀、编码、双斜杠）就会绕过。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>Filter 能不能注入 Spring Bean？</strong>在 Spring Boot 里注册成 Bean 的 Filter 可以。官方 Filters 页明确：Spring Boot 应用里可以把 Filter 声明为 Bean，由 Boot 完成配置。所以「Filter 不能注入 Bean」是老答案。</li><li><strong>多个 Filter 和多个 Interceptor 的顺序？</strong>Filter 按注册顺序（<code>@Order</code> 或 FilterRegistrationBean 的顺序），先进后出；Interceptor 的 preHandle 正序、另两个逆序。</li><li><strong>拦截器能拿到方法上的注解吗？</strong>能，<code>preHandle</code> 的第三个参数就是 handler，注解开发下是 <code>HandlerMethod</code>，可以取到 Method 和 Bean。</li><li><strong>preHandle 里已经能改响应了吗？</strong>能写，但一旦响应提交（committed）后续就改不动了，所以中断请求要么直接写响应，要么抛异常交给异常解析器。</li><li><strong>为什么拦截器里读不到请求体？</strong>Servlet 规范下 body 是流，只能读一次；参数解析器先读了，后面再读就是空。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>说 Filter 不能注入 Bean。</strong>这是 Spring 接管 Servlet 组件之前的结论。现在 Filter 注册为 Bean 就能注入。</li><li><strong>把 afterCompletion 说成一定执行。</strong>它只对 preHandle 返回过 true 的拦截器执行，异常路径也是同理。</li><li><strong>说 Interceptor 能拦所有请求。</strong>它只拦经过 DispatcherServlet 并被 HandlerMapping 匹配到的请求；静态资源是否被拦取决于资源处理器怎么配。</li><li><strong>拿 Interceptor 当权限边界。</strong>官方明确不推荐，理由是路径匹配不一致的风险。</li><li><strong>把 AOP 和 Interceptor 混为一谈。</strong>AOP 切的是 Bean 方法调用，Interceptor 切的是 HTTP 请求处理链，前者不依赖 Web 环境。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'SpringMVC 的拦截器和过滤器有什么区别？执行顺序？', url: 'https://community.sslcode.com.cn/6940b6d496fa167eeece2039.html', note: '确认这题的标准追问是「所属规范、拦截范围、能否注入 Bean、执行顺序」四项' },
+      { title: '在 Spring 中，拦截器和过滤器有什么区别？（面试鸭）', url: 'https://www.mianshiya.com/history/1816854451159490562/question/1907425766060380162', note: '高频追问包括多拦截器时 preHandle 正序、postHandle 与 afterCompletion 逆序' }
+    ],
+    refs: [
+      { title: 'HandlerInterceptor Javadoc', url: 'https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/servlet/HandlerInterceptor.html', supports: 'Filter 更强大、可替换 request/response；拦截器只做预处理与后处理；不建议作为安全层；filter 配在 web.xml、interceptor 配在 application context' },
+      { title: 'Spring Framework Reference - Filters', url: 'https://docs.spring.io/spring-framework/reference/web/webmvc/filters.html', supports: 'Filter 属于 Servlet API；Spring Boot 中可声明为 Bean 由 Boot 配置；提供 OncePerRequestFilter 等基类' }
+    ]
+  },
+  {
+    id: 'springmvc-requestbody-principle',
+    title: '@RequestBody 和 @ResponseBody 的原理是什么？',
+    category: 'Spring',
+    date: '2026-12-02',
+    time: '14:12',
+    read: 6,
+    hot: true,
+    tags: ['SpringMVC', 'RequestBody', 'HttpMessageConverter', 'JSON'],
+    summary: '@RequestBody 把请求体交给 HttpMessageConverter 反序列化成对象，选哪个 converter 由 Content-Type 决定；@ResponseBody 反过来，按返回类型和 Accept 选 converter 写回。表单不要用它，请求体只能读一次。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>官方原话</strong>：可以用 <code>@RequestBody</code> 注解让请求体「通过 HttpMessageConverter 被读取并反序列化成对象」。</p><p><strong>入参侧链路</strong>：参数解析器识别到这个注解 → 拿请求的 <code>Content-Type</code> 和参数类型，遍历所有 HttpMessageConverter 找第一个 <code>canRead</code> 返回 true 的 → 调 <code>read</code> 从输入流反序列化 → 再做数据校验和类型转换。</p><p><strong>出参侧链路</strong>：标了 <code>@ResponseBody</code>（或类上是 <code>@RestController</code>）→ 按返回类型和 <code>Accept</code> 找 <code>canWrite</code> 为 true 的 converter → <code>write</code> 到响应体 → <strong>不经过 ViewResolver</strong>。</p><p><strong>两个硬约束</strong>：必须有 <code>Content-Type</code> 才能匹配 converter；请求体是流，只能读一次。</p>' },
+      { h: '展开：converter 是怎么被选中的', html: '<p>HttpMessageConverter 的官方定义是「在 HTTP 请求和响应之间做转换的策略接口」。它的方法签名本身就说明了选择机制：</p><ul><li><code>canRead(Class, MediaType)</code>：这个类能不能按这个媒体类型读，媒体类型通常就是 <code>Content-Type</code>。</li><li><code>read(Class, HttpInputMessage)</code>：从输入消息读成对象，转换失败抛 <code>HttpMessageNotReadableException</code>。</li><li><code>canWrite(Class, MediaType)</code>：能不能按这个媒体类型写，媒体类型通常就是 <code>Accept</code>。</li><li><code>write(T, MediaType, HttpOutputMessage)</code>：写到输出消息，失败抛 <code>HttpMessageNotWritableException</code>。</li></ul><p><strong>所以它不是「按注解选」，是「按类型 + 媒体类型选」。</strong>同一段 <code>@RequestBody User user</code>，请求 <code>Content-Type: application/json</code> 走 Jackson，<code>application/xml</code> 走 JAXB——注解没变，converter 变了。官方 javadoc 的已知实现类里就能看到 Jackson 的 JSON/XML/YAML/CBOR 各一套。</p><p><strong>失败路径</strong>：找不到能读的 converter 会抛 <code>HttpMediaTypeNotSupportedException</code>（对应 415）；请求体不是合法 JSON 会抛 <code>HttpMessageNotReadableException</code>（对应 400）；返回时找不到能写的 converter 抛 <code>HttpMediaTypeNotAcceptableException</code>（对应 406）。415 和 406 是排查这类问题最常见的两个码。</p><p><strong>校验也挂在这条链上</strong>：官方说明，<code>@RequestBody</code> 可以和 <code>@Valid</code> 或 <code>@Validated</code> 一起用，校验失败默认抛 <code>MethodArgumentNotValidException</code>，最终变成 400。</p>' },
+      { h: '场景与取舍', html: '<p><strong>表单为什么不能用 @RequestBody？</strong>这是官方专门写了一句的地方：表单数据应该用 <code>@RequestParam</code> 读，不要用 <code>@RequestBody</code>，因为「在 Servlet API 中，访问请求参数会导致请求体被解析，而它不能被再次读取」。一句话解释：容器为了给你 <code>getParameter</code>，已经把流读完了。</p><p><strong>要在 Filter 或拦截器里读 body 做签名/审计</strong>：必须在 Filter 里包装一个可重复读的 request（如 <code>ContentCachingRequestWrapper</code>），把包装后的对象传下去。直接在拦截器里读，Controller 就再也拿不到参数了。</p><p><strong>想统一日期格式或换序列化器</strong>：官方给的正路是实现 <code>WebMvcConfigurer</code> 的 <code>configureMessageConverters</code>，用定制过 ObjectMapper 的 Jackson converter 替换默认的。不要在每个 DTO 字段上堆 <code>@JsonFormat</code>，那是把全局约定散落到各处。</p><p><strong>文件上传</strong>：走 multipart，用 <code>MultipartFile</code> 接，不是 <code>@RequestBody</code>。multipart 的解析由 MultipartResolver 负责，属于另一条链路。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>@RequestBody 和 @RequestParam 的区别？</strong>前者读请求体、靠 converter 反序列化、通常接对象；后者读 query string 或表单参数、靠类型转换、通常接简单类型。</li><li><strong>一个方法能同时用两者吗？</strong>能。query 参数用 <code>@RequestParam</code>，body 用 <code>@RequestBody</code>，两者来源不同不冲突。</li><li><strong>@ResponseBody 返回 String 为什么没被当成视图名？</strong>因为有了这个注解，返回值交给 converter 而不是 ViewResolver；<code>StringHttpMessageConverter</code> 会把它原样写进响应体。</li><li><strong>415 怎么排查？</strong>先看请求的 <code>Content-Type</code> 和接口消费的类型是否一致，再看有没有引入对应的 converter（比如没引 Jackson 却发 JSON）。</li><li><strong>converter 的顺序有影响吗？</strong>有，按注册顺序取第一个匹配的。自定义 converter 放太前会抢掉默认实现。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>把 @RequestBody 理解成「绑定参数」那么简单。</strong>它背后是一整套「类型 + 媒体类型 → converter」的选择机制，答不出这层就只是背了注解作用。</li><li><strong>以为请求体可以重复读。</strong>Servlet 规范下 body 是流，读一次就到底；要重复读只能包装。</li><li><strong>用 @RequestBody 接 <code>application/x-www-form-urlencoded</code>。</strong>官方明确说不可靠，应该用 <code>@RequestParam</code>。</li><li><strong>说 @ResponseBody 仍会经过视图解析。</strong>两条路在返回值处理阶段就分叉了。</li><li><strong>说「@RequestBody 默认用 Fastjson」。</strong>用哪个取决于 classpath 上有哪些 converter 以及注册顺序，不是注解决定的。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'SpringMVC 面试题总结（HttpMessageConverter、全局异常、跨域）', url: 'https://blog.csdn.net/2401_85900754/article/details/151838383', note: '确认「HttpMessageConverter 是什么、如何自定义」是标准追问' },
+      { title: 'SpringMVC 精品面试题（@ResponseBody 作用、@PathVariable 与 @RequestParam）', url: 'https://developer.aliyun.com/article/1162992', note: '常见问法是「@ResponseBody 的作用」，以及返回值如何被转成 JSON' }
+    ],
+    refs: [
+      { title: 'Spring Framework Reference - @RequestBody', url: 'https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestbody.html', supports: '请求体通过 HttpMessageConverter 读取并反序列化；表单应使用 @RequestParam，因为访问请求参数会导致 body 被解析且无法再读；校验失败抛 MethodArgumentNotValidException 并返回 400' },
+      { title: 'HttpMessageConverter Javadoc', url: 'https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/converter/HttpMessageConverter.html', supports: 'canRead/canWrite 按类与 MediaType 判断；read 抛 HttpMessageNotReadableException；write 抛 HttpMessageNotWritableException；媒体类型分别对应 Content-Type 与 Accept' },
+      { title: 'Spring Framework Reference - Message Converters', url: 'https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-config/message-converters.html', supports: '通过 configureMessageConverters 定制 Jackson 的 JSON/XML converter 来替换默认实现' }
+    ]
+  },
+  {
+    id: 'springmvc-controller-threadsafe',
+    title: 'Controller 是单例的吗？线程安全问题怎么解决？',
+    category: 'Spring',
+    date: '2026-12-02',
+    time: '14:08',
+    read: 5,
+    hot: false,
+    tags: ['SpringMVC', 'Controller', '单例', 'ThreadLocal'],
+    summary: 'Controller 默认是单例 Bean，但这本身不是问题；出问题的是成员变量。解法是无状态、局部变量、ThreadLocal（必须 remove）或 request 作用域，不要用 synchronized。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>是单例。</strong>官方写得很直接：singleton 是 Spring 的默认作用域。而且 Spring 的 singleton 和 GoF 单例不是一回事——官方特别说明，Spring 的 singleton 是「每个容器、每个 bean 定义一个实例」，不是每个 ClassLoader 一个。</p><p><strong>但单例不等于线程不安全。</strong>Servlet 容器本来就用线程池并发处理请求，所有请求共享同一个 Controller 实例。只要这个实例没有可变状态，就天然安全。</p><p><strong>危险的只有三种写法</strong>：成员变量被赋值后读取、把非线程安全对象（如 <code>SimpleDateFormat</code>）放成成员、在成员上做累加。</p><p><strong>解法优先级</strong>：改成无状态（用局部变量）→ 确实要跨方法传递就用 ThreadLocal 并在 finally 里 remove → 再不行才考虑 request 作用域。<code>@Scope("prototype")</code> 一般不必要，<code>synchronized</code> 是错的解法。</p>' },
+      { h: '展开：为什么单例不是原罪', html: '<p>官方在讲作用域时给了一条通用规则：「原则上，有状态的 bean 用 prototype，无状态的 bean 用 singleton」。Controller 属于后者的典型——它只负责把请求参数转给 Service，本身不保存任何与某次请求绑定的数据，所以单例是合理设计，不是妥协。</p><p><strong>出问题的典型代码长这样</strong>：把请求参数赋给成员变量，再在另一个方法里读。两个请求交错执行时，A 的值会被 B 覆盖。这类 bug 的特点是「本地测不出来、压测才复现、日志里看着像是数据串了」。</p><p><strong>ThreadLocal 为什么能解决，又为什么必须 remove</strong>：ThreadLocal 给每个线程一份独立副本，所以并发请求互不干扰。但 JDK 文档明确说，只要线程还活着且 ThreadLocal 实例可访问，线程就会持有它那份副本的引用。Web 应用的线程来自线程池，线程不会销毁，如果不 remove，值就一直挂在线程上——既泄漏内存，也会让下一个复用该线程的请求读到上一个请求的脏数据。</p><p><strong>request 作用域是怎么做到的</strong>：官方说明，把短生命周期作用域的 bean 注入到长生命周期的 bean 里时，注入的其实是一个 AOP 代理，代理在每次方法调用时去当前请求里取真正的目标对象。所以 Controller 里注入一个 request 作用域的 Bean 是安全的，但每次调用都多一层代理开销。</p>' },
+      { h: '场景与取舍', html: '<p><strong>用户上下文（当前登录人、租户 ID）</strong>：这是 ThreadLocal 最正当的用法。在拦截器 preHandle 里 set，在 afterCompletion 里 remove，Service 层直接取。关键是 remove 必须写在 finally 或 afterCompletion 里，不能只写在正常返回路径上。</p><p><strong>分页参数、导出任务这类「一次请求内多方法共享」的数据</strong>：优先改成方法参数显式传递。ThreadLocal 是隐式依赖，用多了会让调用链难以追踪，也让单元测试变麻烦。</p><p><strong>确实需要每请求一个实例</strong>：用 <code>@Scope("prototype")</code> 或 request 作用域。代价是每次请求创建对象、依赖注入也要重做，收益通常抵不过成本——绝大多数情况把状态挪到方法内就够了。</p><p><strong>为什么 synchronized 是错的</strong>：它锁住整个方法，等于把并发的请求串行化，QPS 直接掉到单线程水平。而且真正的问题是有共享可变状态，加锁只是掩盖设计问题。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>Spring 的单例和设计模式里的单例有什么区别？</strong>GoF 单例是每个 ClassLoader 一个；Spring 是每个 IoC 容器、每个 bean 定义一个。同一个类在不同容器里可以有各自实例。</li><li><strong>单例 Bean 里注入 prototype Bean 会怎样？</strong>只在创建单例时注入一次，之后拿到的永远是同一个 prototype 实例。要每次取新的，用 <code>ObjectProvider</code> 或 <code>@Lookup</code>。</li><li><strong>Controller 里 @Autowired 的 Service 也是单例，安全吗？</strong>安全，前提同样是 Service 无状态。真正要小心的是 Service 里藏了成员级的可变对象。</li><li><strong>拦截器是单例吗？</strong>是。所以拦截器里也不能放请求级状态，这正好解释了为什么用户上下文要用 ThreadLocal 而不是成员变量。</li><li><strong>@Scope("prototype") 能彻底解决吗？</strong>能解决实例共享，但请求参数仍然要靠方法参数或 ThreadLocal 传递，只是把问题挪了个位置。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>「单例一定线程不安全」。</strong>错。不共享可变状态就没有竞态，Spring 官方也是按「无状态用单例」来建议的。</li><li><strong>「加 synchronized 就安全了」。</strong>牺牲吞吐换正确性，而且锁不住跨实例的共享资源。</li><li><strong>ThreadLocal 用完不 remove。</strong>线程池复用线程，值会跟着线程活到进程结束，既泄漏又串数据。</li><li><strong>以为每个请求会新建一个 Controller。</strong>默认不会，除非显式改成 prototype 或 request 作用域。</li><li><strong>把成员变量当缓存用。</strong>看着像优化，实际是把请求数据留在了共享对象上。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'SpringMVC 面试题总结（Controller 单例与线程安全）', url: 'https://blog.csdn.net/2401_85900754/article/details/151838383', note: '标准问法就是「Controller 是单例的，会不会有线程安全问题，怎么避免」' },
+      { title: 'SpringMVC 面试题（控制器单例、ThreadLocal 解决）', url: 'https://www.bjpowernode.com/springmst/springmvc.html', note: '常见答法是「不能写可变状态量，需要时用 ThreadLocal 为每个线程生成副本」' }
+    ],
+    refs: [
+      { title: 'Spring Framework Reference - Bean Scopes', url: 'https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html', supports: 'singleton 是默认作用域；Spring 的 singleton 是 per-container per-bean，与 GoF 单例不同；有状态用 prototype、无状态用 singleton；短作用域 bean 注入时使用 AOP 代理' },
+      { title: 'Java SE - ThreadLocal Javadoc', url: 'https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ThreadLocal.html', supports: '只要线程存活且 ThreadLocal 实例可访问，线程就持有其副本的引用，因此线程池场景必须清理' }
+    ]
+  },
+  {
+    id: 'mybatis-placeholder-injection',
+    title: '#{} 和 ${} 有什么区别？为什么能防 SQL 注入？',
+    category: 'MyBatis',
+    date: '2026-12-02',
+    time: '14:04',
+    read: 5,
+    hot: true,
+    tags: ['MyBatis', 'SQL注入', '占位符', '预编译'],
+    summary: '#{} 让 MyBatis 生成 PreparedStatement 占位符、值走参数绑定，不参与 SQL 文本解析；${} 直接把字符串拼进 SQL、不做任何转义。所以值一律用 #{}，只有表名列名这类结构才用 ${}，且必须白名单。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>官方原文就是最好的答案</strong>：</p><ul><li><code>#{}</code> 会让 MyBatis「生成 PreparedStatement 属性，并把这些值安全地设置到 PreparedStatement 的参数上（例如 ?）」。官方还加了一句评价：更安全、更快，几乎总是首选。</li><li><code>${}</code> 则是「被直接替换」，官方明确说「MyBatis 不会修改或转义这个字符串」。</li></ul><p><strong>本质差别不是「转义与否」，而是「值还是 SQL 文本」。</strong><code>#{}</code> 让值走 <code>setXxx</code> 进数据库，值永远是数据；<code>${}</code> 把值拼进 SQL 字符串，值就成了 SQL 语法的一部分，能改变语义。</p><p><strong>使用规则</strong>：业务值一律 <code>#{}</code>；只有表名、列名、排序方向这类「元数据」才用 <code>${}</code>，并且必须在代码里做白名单映射。</p>' },
+      { h: '展开：注入是怎么发生的', html: '<p><strong>官方对 <code>${}</code> 的安全警告写得很重</strong>：用这种方式把用户输入原样送进语句是不安全的，「这会导致潜在的 SQL 注入攻击，因此你应当禁止这些字段接受用户输入，或者始终自己做转义和检查」。</p><p>为什么拼进去就能改语义，看两个例子就清楚了：</p><pre><code>-- 接口：select * from user order by ${column}\n-- 传入 column = id\nselect * from user order by id\n\n-- 传入 column = id; drop table user --\nselect * from user order by id; drop table user --</code></pre><p>而 <code>#{}</code> 最终是 <code>order by ?</code> 加一个绑定参数，参数里无论放什么，都只是一个值。</p><p><strong>反过来有个特别容易踩的坑：<code>ORDER BY #{column}</code> 是无效的。</strong>因为它会变成 <code>ORDER BY ?</code>，数据库把问号当成一个常量表达式，排序按常量走，等于没排序（有的数据库直接当成未知列报错）。这不是 MyBatis 的限制，是 SQL 语义决定的：<strong>列名属于语法结构，不能参数化</strong>。同类还有表名、<code>ASC/DESC</code> 方向。</p><p><strong>Like 查询也不要图省事写 <code>%${kw}%</code></strong>：正确写法是 <code>CONCAT(\'%\', #{kw}, \'%\')</code> 或先用 <code>&lt;bind&gt;</code> 拼好再绑定，值仍然走参数。</p>' },
+      { h: '场景与取舍', html: '<p><strong>分表场景</strong>：表名必须动态，只能用 <code>${tableName}</code>。安全做法是把表名收敛成服务端枚举——前端传业务类型，后端映射到固定的几个表名，绝不允许原样透传。</p><p><strong>动态排序</strong>：前端传 <code>sortField</code>，后端用白名单 Map 映射成真实列名，映射不到就用默认值。这样即使前端被篡改也只能落到已知列上。</p><p><strong>批量 IN 查询</strong>：用 <code>&lt;foreach&gt;</code> 配 <code>#{}</code>，展开成多个占位符。不要用 <code>${}</code> 拼逗号串，那等于把注入面重新打开。</p><p><strong>性能上 <code>#{}</code> 也更好</strong>：官方原文说它「更安全、更快」。快的原因是同一条 SQL 模板可以被数据库复用执行计划，而 <code>${}</code> 每次拼出的文本都不同，等于每条都是新语句。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>预编译发生在哪一层？</strong>MyBatis 生成带 <code>?</code> 的 PreparedStatement，参数通过 ParameterHandler 用 TypeHandler 设进去；真正的语句解析和执行计划发生在数据库服务端。</li><li><strong>什么时候必须写 jdbcType？</strong>官方在参数章节提示：所有可空列在 JDBC 层都需要类型信息，传 <code>null</code> 时如果推不出类型，就要显式指定 <code>jdbcType</code>，否则某些驱动会报错。</li><li><strong>配置文件里的 <code>${}</code> 是一回事吗？</strong>不是。配置里的 <code>${driver}</code> 这类是属性占位符替换，在解析配置阶段完成，和映射 SQL 里的文本替换是两个场景，安全性含义也不同。</li><li><strong>用了 <code>${}</code> 还有救吗？</strong>只能靠输入校验和白名单，没有「转义一下就好」的通用方案——因为要防的是结构被改写，不是字符被闭合。</li><li><strong><code>#{}</code> 里能写表达式吗？</strong>能写 <code>#{property,javaType=int,jdbcType=NUMERIC}</code> 这类类型声明，但不是任意表达式。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>说「<code>#{}</code> 会转义字符串」。</strong>官方没说转义，说的是生成 PreparedStatement 参数并安全设置。它根本不让值进入 SQL 文本，谈不上转义。</li><li><strong>说「ORDER BY 用 <code>#{}</code> 也行」。</strong>会变成按常量排序，等于没排。</li><li><strong>说「表名可以用 <code>#{}</code>」。</strong>不行，表名是结构，只能 <code>${}</code> 加白名单。</li><li><strong>Like 写成 <code>%${kw}%</code>。</strong>典型的「只想着能跑通」，把注入面留着。</li><li><strong>把 <code>${}</code> 当成「性能更好」。</strong>正好相反，它破坏语句复用。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MyBatis 常见面试题总结（JavaGuide）', url: 'https://www.javaguide.cn/system-design/framework/mybatis/mybatis-interview.html', note: '确认这是 MyBatis 第一高频题，标准追问是「为什么能防注入、什么时候必须用 ${}」' },
+      { title: 'MyBatis 技术深度解析：高频面试问题全攻略', url: 'https://cloud.baidu.com/article/5716206', note: '面经普遍把「用 ${} 时必须白名单校验」作为加分点' }
+    ],
+    refs: [
+      { title: 'MyBatis 3 - Mapper XML Files: Parameters / String Substitution', url: 'https://mybatis.org/mybatis-3/sqlmap-xml.html', supports: '#{} 生成 PreparedStatement 属性并安全设置参数；${} 被直接替换且不做修改或转义；官方警告这会导致 SQL 注入，应禁止用户输入或自行转义检查' },
+      { title: 'OWASP - SQL Injection Prevention Cheat Sheet', url: 'https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html', supports: '参数化查询让输入始终作为数据而非 SQL 代码；字符串拼接会把输入变成语句结构的一部分，是注入的根因' }
+    ]
+  },
+  {
+    id: 'mybatis-mapper-proxy',
+    title: 'Mapper 接口没有实现类，为什么能跑？',
+    category: 'MyBatis',
+    date: '2026-12-02',
+    time: '14:00',
+    read: 6,
+    hot: true,
+    tags: ['MyBatis', '动态代理', 'MapperProxy', '源码'],
+    summary: 'getMapper 返回的是 JDK 动态代理对象：MapperProxyFactory 用 Proxy.newProxyInstance 生成，invoke 时按「接口全限定名 + 方法名」找到 MappedStatement，再交给 SqlSession 执行。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>因为拿到手的根本不是你的接口实例，而是一个 JDK 动态代理对象。</strong></p><p>官方对 Mapper 接口的要求只有一句：「Mapper 接口不需要实现任何接口，也不需要继承任何类。只要方法签名能唯一对应到一条映射语句即可。」</p><p><strong>源码三步</strong>：</p><ul><li><code>MapperProxyFactory.newInstance(sqlSession)</code> 创建 <code>MapperProxy</code>，然后调用 <code>Proxy.newProxyInstance(接口类加载器, new Class[]{ 接口 }, mapperProxy)</code> 生成代理对象。</li><li>调用接口方法时进入 <code>MapperProxy.invoke</code>，它先放过 <code>Object</code> 声明的方法（<code>toString</code>、<code>equals</code>），其余交给缓存好的 invoker。</li><li>最终走到 <code>MapperMethod.execute(sqlSession, args)</code>，按 SQL 命令类型分发到 <code>selectOne</code>、<code>selectList</code>、<code>insert</code> 等方法。</li></ul><p><strong>方法名就是寻址依据</strong>：Statement ID 由「接口全限定名 + 方法名」拼成，所以 XML 的 namespace 必须等于接口全名、语句 id 必须等于方法名。</p>' },
+      { h: '展开：为什么必须是接口', html: '<p><strong>这是 JDK 动态代理的硬约束，不是 MyBatis 的偏好。</strong><code>java.lang.reflect.Proxy</code> 只能为接口生成代理类——生成的类会 <code>implements</code> 你给的接口，把方法调用转发给 InvocationHandler。类做不到这一点（Java 单继承，代理类没法同时继承你的类和 Proxy 的机制），所以 Mapper 必须是接口。</p><p>这也解释了一个常见疑问：<strong>为什么 Mapper 方法不能重载。</strong>因为寻址用的是「接口全名 + 方法名」，不含参数类型。两个同名方法会映射到同一个 Statement ID，XML 里也不允许同一 namespace 下有两个相同 id。官方对接口继承的说明也提到，层级里不能出现相同方法签名。</p><p><strong>代理对象是无状态的。</strong>它只持有 <code>SqlSession</code> 引用、接口 Class 和一个方法级缓存（<code>methodCache</code>，ConcurrentHashMap）。所以「Mapper 是单例 Bean，会不会线程不安全」这个担心其实放错了位置——真正有状态的是 SqlSession，而 Spring 通过 SqlSessionTemplate 的代理，为每次调用取当前事务绑定的那个会话。</p><p><strong>默认方法（default method）也能跑</strong>，走的是 <code>DefaultMethodInvoker</code>，用 MethodHandle 绑定到代理对象上执行，不经过 SQL。</p>' },
+      { h: '场景与取舍', html: '<p><strong>注解还是 XML</strong>：注解把 SQL 写在方法上，简单查询一眼能看到；XML 适合动态 SQL 和长语句，也便于 DBA 审。两者可以混用，但同一方法不要两边都写，否则启动时容易报重复映射。</p><p><strong>多参数怎么传</strong>：三个及以上参数建议一律加 <code>@Param</code> 起名，别依赖 <code>arg0/param1</code> 这种默认名——一旦编译时没保留参数名，SQL 里的引用就会失效，而且这种错误只在运行时暴露。</p><p><strong>想给所有 Mapper 方法加统一行为</strong>（比如多租户条件、SQL 打印）：不要去改代理，用插件拦 Executor 或 StatementHandler。代理这一层是框架内部实现，改它等于和框架版本绑死。</p><p><strong>和 Spring 集成时</strong>，Mapper 由 MapperScannerConfigurer 扫描后注册成 FactoryBean，注入到 Service 里的是代理对象；所以你在 Service 里 <code>@Autowired</code> 到的就是那个 JDK 代理。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>Mapper 代理什么时候创建？</strong>调用 <code>getMapper</code> 时创建；Spring 场景下是 MapperFactoryBean 在初始化时创建并缓存。</li><li><strong>同一个 Mapper 调两次 getMapper，是同一个对象吗？</strong>不是，每次生成新的代理实例，但它们共享同一个 <code>MapperProxyFactory</code> 的方法缓存。</li><li><strong>Mapper 能继承别的接口吗？</strong>能，官方允许，只要层级里没有相同方法签名，且 XML 的 namespace 对应到正确的接口。</li><li><strong>没有 XML 只有注解，还能拿到 MappedStatement 吗？</strong>能，注解在启动时也会被解析成 MappedStatement，代理寻址方式完全一样。</li><li><strong>为什么调用 <code>toString()</code> 不会报「找不到语句」？</strong>因为 <code>invoke</code> 里先判断了方法声明类是不是 <code>Object</code>，是就直接反射调用。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>说 MyBatis 用 CGLIB 生成 Mapper 代理。</strong>是 JDK 动态代理，源码里就是 <code>Proxy.newProxyInstance</code>。CGLIB/Javassist 是延迟加载用的代理，两件不同的事，特别容易混。</li><li><strong>说 namespace 可以随便写。</strong>它要和接口全限定名一致，否则 getMapper 找不到语句。</li><li><strong>以为每次方法调用都新建 SqlSession。</strong>代理只管转发，会话的创建与复用由 SqlSessionTemplate 或调用方控制。</li><li><strong>把「Mapper 是接口」当成规范要求。</strong>真正的因果是 JDK 代理只能代理接口，规范是被技术选型倒推出来的。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MyBatis 常见面试题总结（Mapper 代理、执行流程）', url: 'https://www.javaguide.cn/system-design/framework/mybatis/mybatis-interview.html', note: '标准问法是「Mapper 接口没有实现类为什么能用」，追问常到「方法能不能重载」' },
+      { title: 'MyBatis：从 Mapper 代理、执行流程到缓存和插件的系统梳理', url: 'https://junly.top/posts/20250205', note: '面经把「接口名 + 方法名找到 MappedStatement」作为核心链路' }
+    ],
+    refs: [
+      { title: 'MyBatis 3 - Java API', url: 'https://mybatis.org/mybatis-3/java-api.html', supports: 'Mapper 接口不需要实现任何接口或继承任何类，只要方法签名能唯一标识对应语句即可；通过 getMapper 获取实例' },
+      { title: 'mybatis-3 源码 - MapperProxyFactory', url: 'https://github.com/mybatis/mybatis-3/blob/master/src/main/java/org/apache/ibatis/binding/MapperProxyFactory.java', supports: 'newInstance 中调用 Proxy.newProxyInstance(接口类加载器, new Class[]{接口}, mapperProxy)，即 JDK 动态代理' },
+      { title: 'mybatis-3 源码 - MapperProxy', url: 'https://github.com/mybatis/mybatis-3/blob/master/src/main/java/org/apache/ibatis/binding/MapperProxy.java', supports: 'invoke 先放过 Object 声明的方法，其余走 cachedInvoker，最终执行 mapperMethod.execute(sqlSession, args)；default 方法走 DefaultMethodInvoker' }
+    ]
+  },
+  {
+    id: 'mybatis-cache-levels',
+    title: 'MyBatis 一级缓存和二级缓存的区别？为什么二级缓存容易脏？',
+    category: 'MyBatis',
+    date: '2026-12-02',
+    time: '13:58',
+    read: 6,
+    hot: true,
+    tags: ['MyBatis', '一级缓存', '二级缓存', 'SqlSession'],
+    summary: '一级缓存是 SqlSession 级、默认就开、写操作或提交即失效；二级缓存是 namespace 级、要 <cache/> 才开、默认 LRU 存 1024 个引用。二级缓存只在提交时才写、且只清自己 namespace，跨表更新就会脏。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>四个维度对比</strong>：</p><ul><li><strong>作用域</strong>：一级缓存是 SqlSession 级（本地会话缓存），二级缓存绑定 namespace。</li><li><strong>开关</strong>：一级缓存默认就开，官方原话是「默认只启用本地会话缓存，它只用于在一个会话期间缓存数据」；二级缓存要在映射文件里加一行 <code>&lt;cache/&gt;</code>。</li><li><strong>默认策略</strong>：二级缓存默认 LRU 淘汰、存 1024 个引用、没有刷新间隔、读写模式（返回副本）。</li><li><strong>失效</strong>：insert/update/delete 默认 <code>flushCache=true</code>，会把本地缓存和二级缓存一起刷掉；select 默认 <code>flushCache=false</code>。</li></ul><p><strong>一句话结论</strong>：一级缓存是「同一会话内避免重复查」，二级缓存是「跨会话共享」，但后者在多表、多 namespace 的场景下很容易脏，多数项目干脆关掉换 Redis。</p>' },
+      { h: '展开：两者的边界和失效条件', html: '<p><strong>一级缓存的可调项是 localCacheScope</strong>，官方默认值 <code>SESSION</code>，意思是「会话期间执行的所有查询都会被缓存」。设成 <code>STATEMENT</code> 后，本地会话只用于语句执行，「同一个 SqlSession 的两次不同调用之间不共享任何数据」——等于关掉一级缓存。这个配置在排查「两个相同查询为什么返回不同结果」时很有用。</p><p><strong>一级缓存在什么情况下失效</strong>：执行了任意 insert/update/delete（默认 flushCache=true）、手动 <code>clearCache()</code>、会话关闭、换了另一个 SqlSession。官方对 flushCache 的默认值写得很清楚：select 是 false，insert/update/delete 是 true。</p><p><strong>二级缓存是事务性的</strong>，这条官方专门用 NOTE 标了出来：它「在 SqlSession 以 commit 结束、或以 rollback 结束但没有执行 flushCache=true 的写操作时」才更新。<strong>所以不提交事务，二级缓存根本不会写进去</strong>——很多人以为查完就有缓存，其实是提交后才有的。</p><p><strong>开启后的默认行为</strong>官方列了五条：该 namespace 下所有 select 结果被缓存；所有写操作刷缓存；LRU 淘汰；不按时间刷新；存 1024 个引用；读写模式，取出的对象是副本、调用方可以安全修改。</p>' },
+      { h: '场景与取舍', html: '<p><strong>一级缓存真正生效的场景</strong>：同一个事务里反复查同一份字典数据。在 Spring 下要注意，SqlSessionTemplate 会把 SqlSession 绑定到当前事务，所以事务内共享、跨请求不共享——离开事务谈「一级缓存提升性能」基本是空话。</p><p><strong>二级缓存适合的数据</strong>：几乎不变的字典表、且只被本 namespace 写。这时候缓存收益明确，脏数据风险可控。</p><p><strong>二级缓存为什么容易脏</strong>：它按 namespace 绑定，只清自己的缓存。如果 A 表的 Mapper 里 join 了 B 表，而 B 表被另一个 Mapper 更新，A 的缓存不会被清，读到的是旧 join 结果。官方也提醒，如果不走 XML 而是 Java API，伴生接口里的语句默认不受这个缓存约束，需要 <code>@CacheNamespaceRef</code> 指过去。</p><p><strong>替代方案</strong>：把缓存上移到 Redis。多实例部署时二级缓存是进程内的，各节点互不可见，集群下一致性更难保证；而 Redis 至少是单一数据源。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>一级缓存能跨请求吗？</strong>不能，它绑在 SqlSession 上。Web 应用每个请求一个会话，所以跨请求一定不共享。</li><li><strong>二级缓存能跨服务共享吗？</strong>不能，它是进程内的。多实例部署时各节点各存一份。</li><li><strong>怎么只让某条 select 不进缓存？</strong>在该语句上设 <code>useCache=false</code>；官方默认 select 是 <code>useCache=true</code>。</li><li><strong>二级缓存为什么要求对象可序列化？</strong>因为默认的读写缓存通过序列化返回副本，官方原文是「读写缓存会通过序列化返回缓存对象的副本」。注意这是默认模式下的实现需要，不是说文档规定了「必须实现 Serializable」。</li><li><strong>多个 namespace 想共用一份缓存怎么办？</strong>用 <code>&lt;cache-ref namespace="..."/&gt;</code> 引用另一个 namespace 的缓存配置与实例。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>「一级缓存默认关闭」。</strong>反了，默认只开一级缓存，二级才要手动开。</li><li><strong>「二级缓存默认开启」。</strong>要加 <code>&lt;cache/&gt;</code> 才生效。</li><li><strong>「二级缓存要求实体必须实现 Serializable」当成官方规定。</strong>官方文档只描述了读写缓存「通过序列化返回副本」这一行为，没有这样的硬性条款。答成「默认读写模式下需要可序列化」才准确。</li><li><strong>忽略「提交才写二级缓存」。</strong>只读不提交，缓存里什么都没有。</li><li><strong>以为一级缓存在 Spring 里能跨请求复用。</strong>跨请求换了会话，缓存自然没了。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MyBatis 常见面试题总结（一级/二级缓存）', url: 'https://www.javaguide.cn/system-design/framework/mybatis/mybatis-interview.html', note: '标准追问是「一级缓存什么时候失效」「二级缓存为什么会脏读」' },
+      { title: '精选 MyBatis 面试题（缓存作用域与 PerpetualCache）', url: 'https://developer.cloud.tencent.com/article/1973674', note: '面经普遍把「一级 Session、二级 Namespace」作为答案骨架' }
+    ],
+    refs: [
+      { title: 'MyBatis 3 - Mapper XML Files: cache', url: 'https://mybatis.org/mybatis-3/sqlmap-xml.html', supports: '默认只启用本地会话缓存；<cache/> 开启二级缓存并绑定 namespace；默认 LRU、1024 个引用、无刷新间隔、读写模式通过序列化返回副本；二级缓存是事务性的，在 commit 或 rollback 时更新' },
+      { title: 'MyBatis 3 - Configuration: settings', url: 'https://mybatis.org/mybatis-3/configuration.html', supports: 'cacheEnabled 默认 true；localCacheScope 默认 SESSION，设为 STATEMENT 时同一 SqlSession 两次调用不共享数据' }
+    ]
+  },
+  {
+    id: 'mybatis-execution-flow',
+    title: 'MyBatis 执行一条查询的完整流程是什么？',
+    category: 'MyBatis',
+    date: '2026-12-02',
+    time: '13:56',
+    read: 6,
+    hot: false,
+    tags: ['MyBatis', 'Executor', 'StatementHandler', '源码'],
+    summary: '分启动期和运行期：启动期把 XML/注解解析成 Configuration 和 MappedStatement；运行期代理转发给 SqlSession，Executor 查完两级缓存后交给 StatementHandler，ParameterHandler 设参、ResultSetHandler 映射结果。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>分两段答，条理会很清楚。</strong></p><p><strong>启动期</strong>：读取全局配置建出 <code>Configuration</code> → 解析 Mapper XML 或注解，把 SQL、参数映射、结果映射注册成 <code>MappedStatement</code>、<code>SqlSource</code>、<code>ResultMap</code> → 用 <code>SqlSessionFactoryBuilder</code> 建出 <code>SqlSessionFactory</code>。</p><p><strong>运行期</strong>：调用 Mapper 方法 → <code>MapperProxy.invoke</code> → <code>MapperMethod.execute</code> 按命令类型分发 → <code>SqlSession.selectList</code> → <strong>Executor</strong>（外层是 CachingExecutor，先查二级缓存，再查一级缓存，未命中才访问数据库）→ <strong>StatementHandler</strong> 建 Statement、设参、执行 → <strong>ParameterHandler</strong> 把 <code>#{}</code> 的值设进去 → JDBC 执行 → <strong>ResultSetHandler</strong> 把结果集映射成对象。</p><p><strong>四个核心对象就是这条链的骨架</strong>，它们也正是 MyBatis 官方声明可被插件拦截的全部对象。</p>' },
+      { h: '展开：每个环节各管什么', html: '<p><strong>官方唯一给出清单的地方是插件章节</strong>，它列出可拦截的四个对象和各自可拦截的方法：Executor（update、query、flushStatements、commit、rollback、getTransaction、close、isClosed）、ParameterHandler（getParameterObject、setParameters）、ResultSetHandler（handleResultSets、handleOutputParameters）、StatementHandler（prepare、parameterize、batch、update、query）。这份清单反过来就是执行链的权威索引。</p><p><strong>Executor 有三种，默认 SIMPLE。</strong>官方对三者的描述是：SIMPLE「不做任何特殊处理，每次执行语句都创建一个新的 PreparedStatement」；REUSE「复用 PreparedStatement」；BATCH「批量执行所有更新语句，并在中间出现 SELECT 时做必要的分界」。配置项 <code>defaultExecutorType</code> 的默认值就是 SIMPLE。</p><p><strong>二级缓存在哪一层？</strong>在 Executor 外面套了一层 CachingExecutor。所以「缓存判断」发生在真正建 Statement 之前，这也是为什么缓存命中时你根本看不到 SQL 日志。</p><p><strong>SqlSource 和 BoundSql 的关系</strong>：SqlSource 是解析后的 SQL 模板，执行时根据实参生成 <code>BoundSql</code>——里面才是最终的 SQL 文本和参数映射。动态 SQL 的 <code>&lt;if&gt;</code>、<code>&lt;foreach&gt;</code> 就是在生成 BoundSql 这一步生效的。</p>' },
+      { h: '场景与取舍', html: '<p><strong>批量导入</strong>：用 BATCH 执行器或 <code>ExecutorType.BATCH</code> 开一批会话，把上千条 insert 攒起来提交。用 SIMPLE 一条条发，网络往返就是主要成本。注意 BATCH 下拿不到自增主键的实时结果，要等 <code>flushStatements</code> 之后。</p><p><strong>分页插件</strong>：拦 Executor 或 StatementHandler，在 SQL 执行前改写成带方言分页的语句，需要总数时再补一条 count。理解「改写发生在 StatementHandler 之前」这一点，才知道为什么插件改的 SQL 在日志里能看到。</p><p><strong>排查慢 SQL</strong>：先把日志级别开到能看到真实 SQL 和参数，再拿它去跑 EXPLAIN。MyBatis 的日志输出的是最终 BoundSql，带 <code>?</code> 和参数列表，比对着 Mapper XML 猜要可靠得多。</p><p><strong>连接从哪来</strong>：不是每条 SQL 新建连接。Executor 通过 Transaction 从 DataSource 取连接；Spring 集成后由 DataSourceUtils 把连接绑定到当前事务，同一个事务内复用同一条连接。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>BoundSql 是什么？</strong>SqlSource 结合实参生成的最终 SQL 载体，含 SQL 文本、参数映射和附加参数。</li><li><strong>插件能拦哪些方法？</strong>就是上面四类对象列出的那些方法，官方强调这些是底层类和方法，使用要谨慎。</li><li><strong>一级缓存在链路的哪一步？</strong>在 Executor 内部，命中就不往下走 StatementHandler。</li><li><strong>SqlSession 线程安全吗？</strong>官方文档反复强调用完必须关闭、推荐 try-with-resources。它持有连接和事务状态，不适合多线程共享；Spring 用 SqlSessionTemplate 的代理为每次调用取当前事务绑定的会话，避免共享同一个实例。</li><li><strong>ResultSetHandler 只做简单映射吗？</strong>不止，一对一、一对多关联、嵌套结果映射都在这一层组装。</li></ul>' },
+      { h: '易错点', html: '<ul><li><strong>把 Executor 和 StatementHandler 的职责搞混。</strong>Executor 管「查不查缓存、走哪种执行策略」，StatementHandler 管「怎么建 Statement、怎么设参、怎么执行」。</li><li><strong>以为 Mapper 代理直接执行 SQL。</strong>代理只负责转发，真正的执行在 Executor 之后。</li><li><strong>以为每次查询新建连接。</strong>连接来自 DataSource 与事务绑定，频繁新建连接是配置问题不是框架行为。</li><li><strong>说「插件只能拦 Executor」。</strong>官方明确是四类对象。</li><li><strong>把动态 SQL 的解析说成在执行时逐字符拼接。</strong>它是解析成 SqlNode 树后，按实参生成 BoundSql。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MyBatis 常见面试题总结（执行一条查询的完整流程）', url: 'https://www.javaguide.cn/system-design/framework/mybatis/mybatis-interview.html', note: '确认这题的标准答法是「启动期解析 + 运行期执行」两段式' },
+      { title: '深入解析 MyBatis SQL 执行链路：从 Executor 到 ResultSetHandler', url: 'https://cloud.tencent.com/developer/article/2560572', note: '常见追问集中在四个核心对象各自职责与责任链关系' }
+    ],
+    refs: [
+      { title: 'MyBatis 3 - Configuration: plugins / defaultExecutorType', url: 'https://mybatis.org/mybatis-3/configuration.html', supports: '可拦截 Executor、ParameterHandler、ResultSetHandler、StatementHandler 及其方法清单；defaultExecutorType 默认 SIMPLE' },
+      { title: 'MyBatis 3 - Java API', url: 'https://mybatis.org/mybatis-3/java-api.html', supports: 'SqlSession 通过 SqlSessionFactory 创建、必须关闭并推荐 try-with-resources；ExecutorType 的 SIMPLE/REUSE/BATCH 三种语义' },
+      { title: 'mybatis-3 源码 - MapperProxy / MapperMethod', url: 'https://github.com/mybatis/mybatis-3/blob/master/src/main/java/org/apache/ibatis/binding/MapperProxy.java', supports: 'invoke 最终调用 mapperMethod.execute(sqlSession, args)，即代理只做转发' }
+    ]
   }
 ];
 

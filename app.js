@@ -19,7 +19,9 @@
     '系统设计': '#c2410c',
     '行为面': '#8e8e93',
     'AI工程': '#1e40af',
-    '消息队列': '#7a4b00'
+    '消息队列': '#7a4b00',
+    'Spring': '#1a4d2e',
+    'MyBatis': '#342661'
   };
 
   var STORE_KEY = 'interview-blog-mastered-v1';
