@@ -2906,6 +2906,345 @@ window.INTERVIEW_POSTS = [
       { title: 'OWASP - LLM01:2025 Prompt Injection', url: 'https://genai.owasp.org/llmrisk/llm01-prompt-injection/', supports: '最小权限、高危操作人工审批、隔离不可信内容、审计与对抗测试' },
       { title: 'Anthropic - How we built our multi-agent research system', url: 'https://www.anthropic.com/engineering/multi-agent-research-system', supports: '多 agent 约 15x token；仅在高价值、可并行、超单窗口信息量时适用' }
     ]
+  },
+  {
+    id: 'cache-db-consistency',
+    title: '如何保证缓存与数据库的一致性？',
+    category: '缓存',
+    date: '2026-12-02',
+    time: '12:10',
+    read: 8,
+    hot: true,
+    tags: ['Redis', '缓存一致性', 'Cache Aside', '延迟双删'],
+    summary: '标准解是 Cache-Aside：读时回填、写时先更新 DB 再删缓存，拿到的是最终一致。延迟双删只降低概率，删除失败要靠重试和 binlog 补偿兜底。',
+    sections: [
+      { h: '30 秒速答', html: '<p>标准答案是 <strong>Cache-Aside（旁路缓存）</strong>：读时先查缓存，未命中查 DB 再回填；写时<strong>先更新 DB，再删除缓存</strong>，而不是更新缓存。它保证的是<strong>最终一致</strong>，不是强一致。</p><p>「先删缓存再写库」是错的：从删完到 DB 更新完成之间，别的线程会把旧值读回缓存。删除失败的兜底顺序是：有限重试 → 消息队列异步重试 → 订阅 binlog 由下游删。延迟双删只是降低概率，延迟多久没有标准答案。</p>' },
+      { h: '展开：写顺序与延迟双删', html: '<ul><li><strong>先删缓存，再写 DB</strong>：线程 A 删缓存 → 线程 B 读缓存未命中，读到 DB 旧值 → B 回填旧值 → A 才更新 DB。缓存从此长期是旧值，这是必现的坑。</li><li><strong>先写 DB，再删缓存</strong>：线程 B 读到 DB 旧值，正要回填时，A 完成了「更新 DB + 删缓存」，B 再把旧值写回。窗口极窄，要求 B 的「读 DB → 回填」完整跨过 A 的「写 DB → 删缓存」，所以概率低，但不是零。</li></ul><p>所以顺序选「先写库后删缓存」，再用 TTL 兜住残余窗口。</p><p>删而不是更新，有三个原因：并发写会互相覆盖（两个写请求的缓存更新顺序可能和 DB 相反）；缓存值常常是多次查询拼出来的，写时算一遍可能白算（写多读少）；删是幂等的，更新不是。代价是下一次读要回源一次。</p><p>延迟双删的做法是「删缓存 → 写 DB → 延迟几百毫秒再删一次」。第二次删是为了干掉在写窗口里被读线程回填的旧值；延迟的常见解释是等主从复制追上（否则从库读到的还是旧值），但延迟多久只能拍，睡在请求线程里还会拉高 RT，工程上更常见的是丢进延迟队列异步删。它仍然是最终一致：延迟窗口内读到的就是脏数据，只是窗口被压小了。</p>' },
+      { h: '场景与取舍', html: '<p>按一致性要求分档：</p><ul><li><strong>可容忍秒级不一致</strong>（商品详情、文章、类目）：Cache-Aside + 合理 TTL，够用。</li><li><strong>强一致</strong>（库存、余额）：不要指望缓存方案，读写锁（Redisson 读写锁）或直接在 DB 做原子扣减，代价是吞吐。</li><li><strong>跨服务、多数据源</strong>：以 DB 为唯一真相源，订阅 binlog（Canal / Debezium）驱动缓存失效，业务代码不耦合。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>删缓存失败怎么办？</strong> 先有限次重试；仍失败就发 MQ 让消费者重试；再兜不住靠 binlog 补偿。只记日志等人工处理是最差解。</li><li><strong>延迟双删延迟多久？</strong> 没有标准值，通常按主从延迟估 500ms~1s。面试官想听的是「我知道它只是降低概率」，不是背一个数字。</li><li><strong>事务里什么时候删？</strong> 必须在事务提交之后删。写在 <code>@Transactional</code> 方法里，删除可能先于提交执行，别的线程会读到未提交的旧值并回填。</li><li><strong>TTL 设多长？</strong> 按数据变更频率和容忍度定，它是最后的兜底，不是主要手段。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把「先删缓存再写库」当标准答案。</li><li>说延迟双删能保证强一致，或能给出一个「正确」的延迟时间。</li><li>认为「更新缓存」比「删除缓存」好。</li><li>只讲删除，不讲删除失败后的补偿链路。</li><li>忘了 TTL 兜底，也忘了事务提交顺序。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Redis 常见面试题（一）：双写一致、Canal、持久化与淘汰（腾讯云开发者社区）', url: 'https://developer.cloud.tencent.com/article/2436822', note: '确认「如何保证缓存与数据库一致性」是高频题，常见追问为延迟双删、读写锁、Canal' },
+      { title: 'Redis 双写一致性：旁路缓存、延迟双删、读写锁、异步通知（CSDN）', url: 'https://blog.csdn.net/qq_49232751/article/details/155753509', note: '给出两个写顺序的并发时序与追问清单' }
+    ],
+    refs: [
+      { title: 'Microsoft Azure Architecture Center - Cache-Aside pattern', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside', supports: '读三步流程、写时先更新数据存储再失效缓存、顺序重要性、该模式不保证强一致' },
+      { title: 'MySQL 8.4 Reference Manual - The Binary Log', url: 'https://dev.mysql.com/doc/refman/8.4/en/binary-log.html', supports: 'binlog 记录数据变更，是 Canal/Debezium 订阅失效的前提' }
+    ]
+  },
+  {
+    id: 'bloom-filter-principle',
+    title: '布隆过滤器的原理是什么？为什么不能删除元素？',
+    category: '缓存',
+    date: '2026-12-02',
+    time: '12:00',
+    read: 7,
+    hot: true,
+    tags: ['布隆过滤器', '缓存穿透', 'RedisBloom', '概率数据结构'],
+    summary: '位数组加 k 个哈希：判断「不存在」一定准，判断「存在」可能误报。标准布隆不能删元素，因为一个位被多个元素共享，要删得换计数布隆或布谷鸟过滤器。',
+    sections: [
+      { h: '30 秒速答', html: '<p>布隆过滤器是一个<strong>位数组 + k 个哈希函数</strong>。插入元素时把 k 个位置置 1；查询时只要有一位是 0，就<strong>一定不存在</strong>；全是 1，只能判定「<strong>可能存在</strong>」。所以它有假阳性、没有假阴性。</p><p>标准布隆过滤器<strong>不能删除元素</strong>：一个位被多个元素共享，把它清 0 会误伤其他元素。要支持删除得换计数布隆（每位改成计数器）或布谷鸟过滤器。</p>' },
+      { h: '展开：误判率是被参数决定的', html: '<p>误判率随插入量上升，估算公式是 <code>p ≈ (1 - e^(-kn/m))^k</code>，其中 m 是位数、n 是元素数、k 是哈希个数。给定 n 和目标 p，最优 <code>k ≈ (m/n)·ln2</code>；p=1% 时大约需要 9.6 bit/元素。这也解释了为什么「容量估小了」会出事：n 超了，误判率不是线性上涨，而是快速逼近 1。</p><p>Redis 里的实现是 RedisBloom 模块：<code>BF.RESERVE key error_rate capacity</code> 建表，<code>BF.ADD</code> / <code>BF.EXISTS</code> 读写。它默认会自动扩容：容量满了就新建子过滤器（默认 expansion=2），代价是误判率和查询成本随子过滤器数量上升；只有加了 <code>NONSCALING</code> 才会在写满时直接报错。</p>' },
+      { h: '场景与取舍', html: '<p>最典型的用法是挡在缓存前面防穿透：请求先过布隆，判定「一定不存在」就直接返回，不再查 Redis 和 DB。注意它只能挡<strong>从来没出现过</strong>的 key；数据被删除后，位数组里仍留着 1，所以删除场景要配合计数布隆或缓存空值。其他场景：爬虫 URL 去重、推荐系统已读过滤、注册查重的前置拦截。</p><p>和「缓存空值」比：布隆省内存、能挡住随机 ID 攻击，但需要维护、有误判；空值方案实现最简单，缺点是遇到每次换 ID 的攻击会写入大量空 key。生产里常常两个一起用。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么不能删？</strong> 位是共享的，清 0 会让其他映射到这一位的元素被误判为不存在——这就破坏了「没有假阴性」的前提。</li><li><strong>计数布隆怎么删？</strong> 每个位换成多位计数器，插入 +1、删除 -1，计数为 0 才代表该位没人用。代价是内存涨几倍，还有计数器溢出问题。</li><li><strong>误判了会怎样？</strong> 只是多查一次 DB，不影响正确性；所以它适合做「前置过滤」，不能做「存在性证明」。</li><li><strong>能不能持久化 / 共享？</strong> 位数组可以落盘；放在 Redis 里天然被多实例共享，本地版则每个实例各一份。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说布隆过滤器「判断准确」。</li><li>说它支持删除，或以为 <code>BF.ADD</code> 有对应的删除命令。</li><li>忽略容量规划，以为误判率是建表时写死的。</li><li>把「不存在」和「已删除」混为一谈。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Redis 面试常见问题：缓存雪崩、缓存击穿以及缓存穿透（腾讯云）', url: 'https://cloud.tencent.com.cn/developer/article/2226161', note: '布隆过滤器是穿透的标准解法之一，题集普遍把它作为独立追问' },
+      { title: '新版最全 Redis 面试题知识点整理（力扣）', url: 'https://leetcode.cn/circle/discuss/pLsmO2/', note: '确认布隆过滤器原理与「能否删除」是常见追问' }
+    ],
+    refs: [
+      { title: 'Burton H. Bloom - Space/Time Trade-offs in Hash Coding with Allowable Errors (CACM, 1970)', url: 'https://dl.acm.org/doi/10.1145/362686.362692', supports: '布隆过滤器原始论文：允许假阳性、不允许假阴性的设计目标' },
+      { title: 'Redis Docs - Bloom filter', url: 'https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/', supports: 'BF.EXISTS 语义：1 表示可能存在，0 表示一定不存在；命令集中没有任何删除单个元素的命令' },
+      { title: 'Fan et al. - Summary Cache: A Scalable Wide-Area Web Cache Sharing Protocol (2000)', url: 'https://doi.org/10.1109/90.851975', supports: '计数布隆过滤器（Counting Bloom Filter）的提出，用于支持删除' }
+    ]
+  },
+  {
+    id: 'redis-expire-eviction',
+    title: 'Redis 的过期删除策略和内存淘汰策略有什么区别？',
+    category: '缓存',
+    date: '2026-12-02',
+    time: '11:50',
+    read: 8,
+    hot: true,
+    tags: ['Redis', '过期删除', '内存淘汰', 'LRU', 'LFU'],
+    summary: '过期删除管「到点该消失」，靠惰性删除加定期抽样；内存淘汰管「满了删谁」，靠 maxmemory-policy。默认 noeviction，写命令直接报错。',
+    sections: [
+      { h: '30 秒速答', html: '<p>这是两件不同的事：<strong>过期删除</strong>解决「到点了该消失」，靠<strong>惰性删除 + 定期删除</strong>；<strong>内存淘汰</strong>解决「内存满了删谁」，靠 <code>maxmemory-policy</code>。默认策略是 <code>noeviction</code>：内存到顶后写命令直接报错，读命令还能用。</p><p>策略一共 8 种：<code>noeviction</code>，以及 allkeys / volatile 两族各 4 种（lru、lfu、random，volatile 多一个 ttl）。注意 <code>volatile-*</code> 只淘汰设了 TTL 的 key，一个都没有时等同于不淘汰。新版官方文档另列了 LRM 两个变体，共 10 种。</p>' },
+      { h: '展开：为什么过期要两种策略配合', html: '<p>只用惰性删除，没人访问的过期 key 永远占着内存；只用定期删除，就得全表扫描，CPU 扛不住。实际做法是访问时顺手检查（惰性），加上后台周期性<strong>随机抽样</strong>——抽一批，如果过期比例超过 25% 就再来一轮，用 <code>active-expire-effort</code> 调力度。Redis 6 之后又加了基数树来记住「快要过期」的 key，减少已逻辑过期但仍占内存的隐藏开销。</p><p>淘汰发生在命令写入导致内存超限时，按策略挑 key 删，直到降回上限以下。LRU 和 LFU 都是<strong>近似</strong>实现：不维护全局链表，而是随机抽样比较，<code>maxmemory-samples</code> 默认 5、上限 64，调到 10 就非常接近真实 LRU，代价是更多 CPU。LFU 从 4.0 开始支持，用 0~255 的概率计数器（Morris counter）估访问频率，<code>lfu-log-factor</code> 控制计数增长快慢，<code>lfu-decay-time</code> 默认 1 分钟衰减一次，避免历史热 key 永久占位。</p>' },
+      { h: '场景与取舍', html: '<ul><li><strong>纯缓存</strong>：<code>allkeys-lru</code> 最稳；热点长期稳定、有明显长尾时用 <code>allkeys-lfu</code>。</li><li><strong>一个实例同时放缓存和持久 key</strong>：才用 <code>volatile-*</code>，否则容易把不该淘汰的数据删掉。更好的做法是拆成两个实例。</li><li><strong>maxmemory 不能等于机器内存</strong>：要留出 fork 做 RDB 时的 COW 余量、内存碎片和复制缓冲区。</li></ul>' },
+      { h: '高频追问', html: '<ul><li><strong>过期了为什么还占内存？</strong> 惰性删除要等访问，定期删除是抽样，没被抽到的就暂时留着；从库更明显，它不主动过期，等主库的 DEL 同步过来。</li><li><strong>主从下过期 key 怎么处理？</strong> 从库不自己删，读到逻辑过期的 key 按不存在处理，物理删除等主库同步。</li><li><strong>为什么不用一个定时器管每个 key？</strong> 百万级 key 就是百万级定时器，内存和调度成本都不可接受。</li><li><strong>LRU 和 LFU 怎么选？</strong> 看访问模式：短期突发的热点用 LRU，长期稳定的热点用 LFU，LFU 还能避免「一次批量扫描把缓存冲掉」。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把过期删除和内存淘汰混成一件事。</li><li>说默认策略是 <code>allkeys-lru</code>。</li><li>以为 <code>volatile-lru</code> 会淘汰没设 TTL 的 key。</li><li>说定期删除是「遍历所有 key」。</li><li>以为 LRU 是精确的，不知道是抽样近似。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '新版最全 Redis 面试题知识点整理（力扣）', url: 'https://leetcode.cn/circle/discuss/pLsmO2/', note: '含「2000w 数据只存 20w 热点」这类淘汰策略应用题' },
+      { title: 'Redis 面试题：数据类型、持久化、高可用与性能', url: 'https://www.redis.com.cn/redis-interview-questions.html', note: '列出 8 种淘汰策略，确认该题的高频形态' }
+    ],
+    refs: [
+      { title: 'Redis Docs - Key eviction', url: 'https://redis.io/docs/latest/develop/reference/eviction/', supports: '策略清单、近似 LRU 抽样、maxmemory-samples、LFU 从 4.0 起、lfu-log-factor 与 lfu-decay-time 默认值' },
+      { title: 'redis.conf (Redis 7.4)', url: 'https://github.com/redis/redis/blob/7.4/redis.conf', supports: '默认 maxmemory-policy noeviction、8 种策略注释、maxmemory-samples 默认 5 上限 64' },
+      { title: 'Redis 源码 expire.c (7.4)', url: 'https://github.com/redis/redis/blob/7.4/src/expire.c', supports: 'activeExpireCycle 的抽样与 25% 阈值实现' }
+    ]
+  },
+  {
+    id: 'redis-hotkey-bigkey',
+    title: '热 key 和大 key 怎么发现、怎么处理？',
+    category: '缓存',
+    date: '2026-12-02',
+    time: '11:45',
+    read: 7,
+    hot: true,
+    tags: ['Redis', '热key', '大key', 'UNLINK'],
+    summary: '热 key 是访问集中打爆单分片，大 key 是单值太大阻塞网络与释放。发现靠 --hotkeys / --bigkeys / MEMORY USAGE，治理靠本地缓存、副本打散、拆分和 UNLINK。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>热 key</strong> 是访问量集中在少数 key 上，打爆所在分片和单线程；<strong>大 key</strong> 是单个 value 太大（几 MB 的 String，或几百万元素的 Hash/List），危害在网络传输、删除释放和迁移。</p><p>发现手段：<code>redis-cli --hotkeys</code>（要求 <code>maxmemory-policy</code> 是 <code>*lfu</code>）、<code>--bigkeys</code> 和 <code>--memkeys</code>（基于 SCAN 采样，不阻塞）、<code>MEMORY USAGE key</code>、代理层或客户端埋点统计。治理：热 key 用本地缓存 + 副本打散 + 限流；大 key 用拆分 + 压缩 + <code>UNLINK</code>。</p>' },
+      { h: '展开：为什么加机器救不了热 key', html: '<p>集群按 key 的 slot 分片，同一个 key 永远落在同一个分片，加节点不会把它拆开。要打散只能造副本——把 key 复制成 <code>key:0</code> 到 <code>key:N</code>，读的时候随机挑一个；或者把最热的一小部分放进进程内缓存。</p><p>大 key 的判断没有官方阈值，经验上是 String 超过几 MB、集合元素到十万级就要警惕。它的危害是复合的：单次 <code>HGETALL</code> 要序列化全部元素并占满输出缓冲区；<code>DEL</code> 在主线程里释放内存，复杂度 O(N)，几百万元素的 key 能卡住几百毫秒；集群扩容做 slot 迁移时也会超时。</p>' },
+      { h: '场景与取舍', html: '<p>热 key 是「读放大」问题，大 key 是「单次操作成本」问题，手段不通用。拆分大 key 要改业务代码和 key 设计，成本最高，先确认它真的是瓶颈（看慢查询、网络出口、CPU）。压缩能省内存但耗 CPU，对延迟敏感的接口要谨慎。副本打散会带来一致性问题：多个副本的更新要都写成功，或者接受短暂不一致。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么 <code>--hotkeys</code> 必须开 LFU？</strong> 它读的是每个对象的访问频率计数，LRU 策略下不维护这个计数。</li><li><strong><code>MONITOR</code> 能找热 key 吗？</strong> 能，但每个命令都要转发，性能损耗大，只能短时间排障用。</li><li><strong>大 key 怎么删？</strong> 用 <code>UNLINK</code>，它在后台线程渐进释放；也可以配 <code>lazyfree-lazy-*</code> 让过期、淘汰、覆盖等场景都异步释放。</li><li><strong><code>KEYS *</code> 为什么不能用？</strong> O(N) 全表遍历且阻塞主线程，生产环境用 <code>SCAN</code> 游标分批。</li></ul>' },
+      { h: '易错点', html: '<ul><li>用 <code>KEYS *</code> 或 <code>HGETALL</code> 去找/读大 key。</li><li>以为 <code>DEL</code> 是 O(1)，不知道释放内存会阻塞。</li><li>认为加集群节点能解决热 key。</li><li>只说「拆 key」，不说拆分后业务怎么聚合成完整数据。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Redis 最常见的 10 道面试题（CSDN）', url: 'https://blog.csdn.net/onecuponeafternoon/article/details/142637649', note: '把 HotKey 与 BigKey 作为独立问题列出，给出 UNLINK、拆分等解法' },
+      { title: '新版最全 Redis 面试题知识点整理（力扣）', url: 'https://leetcode.cn/circle/discuss/pLsmO2/', note: '确认热 key / 大 key 属于高频运维类追问' }
+    ],
+    refs: [
+      { title: 'Redis Docs - redis-cli', url: 'https://redis.io/docs/latest/develop/tools/cli/', supports: '--bigkeys 基于 SCAN 分析键空间；--memkeys 按内存找大 key；--hotkeys 仅在 maxmemory-policy 为 *lfu 时有效' },
+      { title: 'Redis Docs - UNLINK', url: 'https://redis.io/docs/latest/commands/unlink/', supports: 'UNLINK 在另一线程回收内存、不阻塞；DEL 阻塞；复杂度说明' },
+      { title: 'redis.conf (Redis 7.4) - LAZY FREEING', url: 'https://github.com/redis/redis/blob/7.4/redis.conf', supports: 'DEL 对聚合类型可能阻塞数秒；lazyfree-lazy-expire/eviction/server-del 等配置' }
+    ]
+  },
+  {
+    id: 'multi-level-cache',
+    title: '多级缓存怎么设计？本地缓存和 Redis 怎么保证一致？',
+    category: '缓存',
+    date: '2026-12-02',
+    time: '11:40',
+    read: 7,
+    hot: true,
+    tags: ['多级缓存', 'Caffeine', '本地缓存', '客户端缓存'],
+    summary: '本地缓存扛极热、Redis 做共享层、DB 兜底。难点不是性能而是本地缓存的一致性：多实例各一份，更新要广播失效，广播可能丢，必须用短 TTL 兜底。',
+    sections: [
+      { h: '30 秒速答', html: '<p>典型三层：<strong>本地缓存（Caffeine）→ Redis → DB</strong>。本地缓存扛极热数据、省一次网络往返；Redis 做跨实例共享层；DB 兜底。命中率靠数据分层，不靠把三层都塞满。</p><p>真正的难点是<strong>本地缓存的一致性</strong>：每个实例各存一份，DB 更新后必须广播失效；广播可能丢，所以本地缓存一定要有<strong>秒级 TTL</strong> 作为最终兜底。</p>' },
+      { h: '展开：分层职责与失效链路', html: '<p>分层要划清：本地只放「极热、量小、变化少」的数据，比如配置、类目、商品基础信息，容量控制在万级并设上限；Redis 放全量热点，承担跨实例共享；DB 是唯一真相源。回源路径上仍要防击穿——本地和 Redis 同时失效时，用互斥锁或逻辑过期只放一个线程回源。</p><p>一致性有两条路：一是写 DB 后删 Redis，再通过 MQ 广播或 Redis pub/sub 通知各实例清本地；二是用 Redis 6 的客户端缓存（client-side caching），服务端用 tracking 记录每个连接读过哪些 key，key 变更时通过 RESP3 推送失效消息，客户端库自动清本地。后者省事，但连接一断就会清空整个本地缓存，要有兜底。</p>' },
+      { h: '场景与取舍', html: '<p>适合读多写少、能容忍秒级不一致的场景；库存、余额、权限这类强一致数据不要放本地缓存。成本上要算两笔：内存 × 实例数（100 个实例各存 200MB 就是 20GB），以及每次变更的广播风暴（大集群里一次更新可能触发上万条失效消息）。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>本地缓存怎么防 OOM？</strong> 用 Caffeine 的 <code>maximumSize</code> 或 <code>maximumWeight</code> 加上 <code>expireAfterWrite</code>，不要用无界 Map。</li><li><strong>广播丢了怎么办？</strong> 短 TTL 兜底 + 数据带版本号，读到旧版本主动回源。</li><li><strong>和 CDN 什么关系？</strong> CDN 缓存的是 HTTP 响应，服务在边缘节点；多级缓存缓存的是业务对象，服务在应用进程和 Redis，两者可以叠加。</li><li><strong>本地缓存要不要预热？</strong> 要，否则发布瞬间全部回源，等于自己制造一次雪崩。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只讲「多一层更快」，不讲多实例不一致。</li><li>本地缓存不设上限，靠 GC 兜底。</li><li>把本地缓存当强一致用。</li><li>忽略广播风暴和连接断开导致的全量失效。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Redis 核心知识与面试高频考点全解析（博客园）', url: 'https://www.cnblogs.com/tlnshuju/p/19152589', note: '把「本地缓存 + Redis」作为雪崩与性能优化方案提出，可确认多级缓存题的常见问法' },
+      { title: 'Redis 常见面试题（一）（腾讯云开发者社区）', url: 'https://developer.cloud.tencent.com/article/2436822', note: '含多级缓存（Guava/Caffeine）与降级限流的组合追问' }
+    ],
+    refs: [
+      { title: 'Redis Docs - Client-side caching introduction', url: 'https://redis.io/docs/latest/develop/clients/client-side-caching/', supports: 'tracking 记录连接读过的 key、变更时推送失效、断连会清空本地缓存、内存上限与淘汰' },
+      { title: 'Caffeine Wiki', url: 'https://github.com/ben-manes/caffeine/wiki', supports: 'maximumSize / maximumWeight / expireAfterWrite 等容量与过期策略' }
+    ]
+  },
+  {
+    id: 'cache-warmup-degrade',
+    title: '缓存预热、降级、限流分别怎么做？',
+    category: '缓存',
+    date: '2026-12-02',
+    time: '11:36',
+    read: 6,
+    hot: false,
+    tags: ['缓存预热', '降级', '限流', '高可用'],
+    summary: '三道防线：预热是事前把热点灌进缓存，降级是故障时返回兜底数据保核心，限流是在入口限制 QPS 保护 DB。顺序是先灌、再限、最后降。',
+    sections: [
+      { h: '30 秒速答', html: '<p>这是缓存故障时的三道防线：<strong>预热</strong>是事前把热点数据主动灌进缓存，避免冷启动回源打穿；<strong>降级</strong>是缓存或下游不可用时返回兜底数据、保核心链路；<strong>限流</strong>是在入口限制 QPS，保护 DB 不被压垮。</p><p>三者顺序是：能提前灌就灌，灌不了就限流，已经打进来就降级。</p>' },
+      { h: '展开：三种手段各自的关键动作', html: '<p>预热常见三种做法：按业务热点清单在发布后批量写入；启动时加载全量基础数据（适合小表）；用 binlog 回放或离线任务把历史热 key 重建。要点是<strong>分批 + 限速</strong>，一次性灌几十万 key 会把 Redis 和 DB 自己打满。</p><p>降级要分级：一级是缓存层兜底（本地缓存、返回旧值 stale-if-error）；二级是功能降级（关闭非核心推荐、评论）；三级是页面降级（静态兜底页）。每种都要有开关和兜底数据，不能等故障时临时写代码。</p><p>限流放在最外层才有效——网关或应用入口，用令牌桶控制速率；放到 DB 前面已经晚了，因为连接和线程已经被占住。限流后要明确返回什么：排队、429、还是默认值。</p>' },
+      { h: '场景与取舍', html: '<p>预热有成本：数据量大时占用发布窗口，且预热完可能立刻过期，要和 TTL 一起设计。降级会损失功能，必须提前和业务确认哪些能关。限流阈值只能靠压测得出，拍脑袋的阈值要么没效果，要么误杀正常流量。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>Redis 整个挂掉怎么办？</strong> 本地缓存顶一阵 + 限流 + 降级到 DB 的只读核心接口，同时快速失败，不要无限重试把 DB 拖死。</li><li><strong>怎么验证降级有效？</strong> 定期做故障演练，直接把 Redis 摘掉看系统表现，而不是等真出事。</li><li><strong>预热把 Redis 打满了怎么办？</strong> 降批次、加间隔、只灌 Top N，并确认 <code>maxmemory</code> 和淘汰策略是否合理。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把预热理解成「给 key 设个 TTL」。</li><li>降级没有兜底数据，等于把错误直接抛给用户。</li><li>限流放在 DB 前面，起不到保护作用。</li><li>没有开关、没有演练，方案只存在文档里。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Redis 常见面试题（一）（腾讯云开发者社区）', url: 'https://developer.cloud.tencent.com/article/2436822', note: '雪崩解法中明确包含降级限流与多级缓存，可确认该组合题的常见问法' },
+      { title: 'Redis 核心知识与面试高频考点全解析（博客园）', url: 'https://www.cnblogs.com/tlnshuju/p/19152589', note: '给出限流降级、多级缓存的组合答案' }
+    ],
+    refs: [
+      { title: 'Microsoft Azure Architecture Center - Cache-Aside pattern', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside', supports: 'Priming：启动时预填充常用数据，以及缓存过期/驱逐后仍有效' },
+      { title: 'Microsoft Azure Architecture Center - Circuit Breaker pattern', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker', supports: '故障时快速失败、避免重试风暴拖垮下游' },
+      { title: 'Microsoft Azure Architecture Center - Rate Limiting pattern', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/rate-limiting-pattern', supports: '入口限流保护后端、限流后返回策略' }
+    ]
+  },
+  {
+    id: 'redis-why-fast',
+    title: 'Redis 为什么快？它到底是单线程还是多线程？',
+    category: '缓存',
+    date: '2026-12-02',
+    time: '11:34',
+    read: 7,
+    hot: true,
+    tags: ['Redis', '单线程', 'IO多路复用', 'io-threads'],
+    summary: '快在纯内存、紧凑数据结构、IO 多路复用和单线程免锁。单线程只指命令执行；6.0 起网络读写可多线程，持久化和 UNLINK 也有后台线程。',
+    sections: [
+      { h: '30 秒速答', html: '<p>快的四个来源：<strong>纯内存操作</strong>、<strong>紧凑高效的数据结构</strong>、<strong>IO 多路复用</strong>（epoll 单线程管大量连接）、<strong>命令执行单线程</strong>（没有锁竞争和上下文切换）。</p><p>但「单线程」只指命令执行。Redis 6.0 起网络读写可以多线程（<code>io-threads</code>，默认关闭，且默认只多线程写）；持久化、<code>UNLINK</code> 释放内存、部分阻塞命令也跑在后台线程。</p>' },
+      { h: '展开：单线程为什么反而快', html: '<p>内存操作是纳秒级，命令本身很短，瓶颈通常在网络而不在 CPU；单线程省掉了加锁、原子操作和线程切换，还让命令天然串行、语义简单。官方 FAQ 也说得很直白：CPU 很少成为瓶颈，真要用多核，更推荐<strong>多开实例再分片</strong>。</p><p><code>io-threads</code> 只分担 socket 读写和协议解析，命令仍在主线程串行执行，所以它不是「多线程 Redis」。官方建议至少 4 核才开，4 核用 2~3 个线程，8 核用 6 个，超过 8 个收益很小；这个参数不能 <code>CONFIG SET</code> 热改，SSL 模式下也不生效。</p>' },
+      { h: '场景与取舍', html: '<p>CPU 打满先别急着开多线程：先查有没有 <code>KEYS</code>、<code>HGETALL</code>、大 key 删除这类 O(N) 操作，以及有没有集中过期。确认是网络吞吐瓶颈，再开 <code>io-threads</code> 并配合客户端 pipelining；如果是单 key 太热，多线程也救不了，只能拆 key 或加本地缓存。最后手段才是分片多实例。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>6.0 的多线程会同时执行命令吗？</strong> 不会。多线程只做读写和解析，命令执行仍是单线程，所以不需要为数据结构加锁。</li><li><strong>为什么不用多线程执行命令？</strong> 共享数据结构要加锁，复杂度陡增，而瓶颈大多不在 CPU，收益不划算。</li><li><strong>pipelining 和 io-threads 有什么区别？</strong> pipelining 是客户端攒一批命令一次发，减少 RTT；io-threads 是服务端用多线程分担 socket 读写。两者可以叠加。</li><li><strong>为什么大 key 会拖慢整个实例？</strong> 命令执行是单线程，一个 O(N) 命令会把后面所有请求都堵住。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「Redis 是单线程的」，把后台线程和 IO 线程全忽略。</li><li>说 6.0 之后命令执行变成多线程。</li><li>把快只归因于「内存」，讲不出多路复用和数据结构。</li><li>忽略大 key 和 O(N) 命令对单线程的阻塞。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Redis 面试题：数据类型、持久化、高可用与性能', url: 'https://www.redis.com.cn/redis-interview-questions.html', note: '把「为什么快」「单线程模型」列为独立高频题' },
+      { title: '新版最全 Redis 面试题知识点整理（力扣）', url: 'https://leetcode.cn/circle/discuss/pLsmO2/', note: '确认「Redis 单线程为什么快」的常见追问方向' }
+    ],
+    refs: [
+      { title: 'Redis FAQ - How can Redis use multiple CPUs or cores?', url: 'https://redis.io/docs/latest/develop/get-started/faq/', supports: 'CPU 通常不是瓶颈；多核建议多开实例分片；4.0 起有后台线程，后续版本继续线程化' },
+      { title: 'redis.conf (Redis 7.4) - THREADED I/O', url: 'https://github.com/redis/redis/blob/7.4/redis.conf', supports: 'io-threads 默认关闭、默认只多线程写、建议 4 核以上、超过 8 个线程收益小、不能 CONFIG SET 且 SSL 下不生效' }
+    ]
+  },
+  {
+    id: 'goldendb-architecture',
+    title: 'GoldenDB 的整体架构是怎样的？四个模块各自负责什么？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '12:40',
+    read: 7,
+    hot: true,
+    tags: ['GoldenDB', '分布式数据库', 'CN', 'DN', 'GTM'],
+    summary: '四模块：CN 无状态做解析优化与汇总，DN 按安全组一主多备存数据，GTM 管全局事务，管理节点管元数据与运维且不碰业务流量。',
+    sections: [
+      { h: '30 秒速答', html: '<p>GoldenDB 由四个核心模块组成：<strong>计算节点 CN</strong>、<strong>数据节点 DN</strong>、<strong>全局事务管理器 GTM</strong>、<strong>管理节点</strong>。</p><ul><li><strong>CN</strong>：无状态、多节点对等部署，接 SQL 后做解析和优化，生成分布式执行计划，再把结果汇总返回。</li><li><strong>DN</strong>：数据的最终存储，按<strong>安全组</strong>组织；组内一主多备，主可读写、备可提供读。</li><li><strong>GTM</strong>：维护全局事务和 GTID，主备加集群部署。</li><li><strong>管理节点</strong>：元数据、DDL、扩容、备份等运维，<strong>不在业务访问链路上</strong>。</li></ul><p>部署形态上：单分片、不带 GTM 是集中式；多分片、带 GTM 是分布式；两者可以混布。</p>' },
+      { h: '展开：每个模块到底在做什么', html: '<p><strong>CN</strong> 不只是「代理」。它要接收 SQL、做逻辑与物理优化、生成满足分布式事务一致性的执行计划，执行过程中持续访问 DN，最后做结果集汇总与计算。所有 CN 对等且无状态，所以可以在线扩容，挂一个换一个连就行。</p><p><strong>DN</strong> 的最小单位是安全组：组内多个 DN 拥有相同数据，一个主用、其余备用，主备之间实时复制；主用提供读写，备用可以提供读，副本可以跨机房甚至异地，副本数没有硬限制。表数据按分片策略分布到不同安全组。</p><p><strong>GTM</strong> 维护全局事务的全生命周期——申请、释放、查询 GTID，记录活跃事务及快照。它自己是主备多机部署，进一步扩展成 GTM 集群，多个 GTM 与多个租户绑定，某个 GTM 切换只影响它绑定的租户。</p><p><strong>管理节点</strong> 提供 Insight 运维入口，管用户权限、元数据、CN/DN、DDL、节点扩容、备份恢复、统计告警。官方明确它不参与业务访问，所以没有负载压力。</p>' },
+      { h: '场景与取舍', html: '<p>CN 无状态换来的是弹性：业务高峰加 CN 就能提升接入和计算能力，不用动数据。DN 加副本提升可靠性，但每个副本都要同步写入，副本越多写放大越明显，成本和收益要算。安全组跨机房部署能把 RPO 压到 0，代价是跨机房同步的延迟。</p><p>集中式模式只有单分片、没有 GTM，事务就是本地事务，适合数据量不大的业务；一旦要跨分片，就必须引入 GTM，链路变长但换来分布式事务能力。选型不是「分布式一定更好」，而是看数据规模和是否需要跨片事务。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>CN 挂了业务受影响吗？</strong> 影响很小，CN 无状态且对等，客户端重连到另一个 CN 即可。</li><li><strong>GTM 会不会是单点？</strong> 不会，主备加集群；而且按租户绑定，把故障影响面切小。</li><li><strong>备机能不能读？</strong> 能，读写分离会把部分读请求发到备节点；同步复制下读到的是已提交数据。</li><li><strong>管理节点挂了会不会影响交易？</strong> 不影响业务访问链路，但会影响 DDL、扩容、备份这些运维动作。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 CN 说成纯代理，忽略它还做优化和结果汇总。</li><li>把 DN 说成「就是 MySQL 实例」，漏掉安全组和主备复制这层。</li><li>讲架构时漏掉 GTM，而它恰恰是分布式事务的关键。</li><li>以为管理节点在业务请求链路上。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'GoldenDB 整体架构解析（ITPUB）', url: 'https://blog.itpub.net/31444449/viewspace-3182474', note: '把管理节点、计算节点、数据节点、全局事务节点四层拆开讲，是这道题的常见问法' },
+      { title: '金篆 GoldenDB GDCA 认证题库', url: 'https://www.dunling.com/13516.html', note: '含「多数据节点依靠什么解决数据位置问题」「谁负责路由到数据节点」等架构题' }
+    ],
+    refs: [
+      { title: '中兴通讯 GoldenDB 数据库 V6 技术白皮书（2025-08-15）', url: 'https://www.zte.com.cn/content/dam/zte-site/res-www-zte-com-cn/goldendb/250828%E5%86%85%E5%AE%B9%E6%9B%B4%E6%96%B0%E7%B4%A0%E6%9D%90/%E4%B8%AD%E5%85%B4%E9%80%9A%E8%AE%AFGoldenDB%E6%95%B0%E6%8D%AE%E5%BA%93V6%E6%8A%80%E6%9C%AF%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf', supports: '四模块组成、CN 无状态对等、安全组一主多备、GTM 职责与主备集群、管理节点不参与业务访问、集中式/分布式部署差异' },
+      { title: 'GoldenDB 分布式数据库产品页（中兴通讯）', url: 'https://zte.com.cn/china/solutions_latest/GoldenDB', supports: '分布式事务强一致、多地多中心同城 RPO=0、增强多数派协议、2500+ 节点集群能力' }
+    ]
+  },
+  {
+    id: 'goldendb-transaction',
+    title: 'GoldenDB 如何保证分布式事务的强一致性？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '12:35',
+    read: 8,
+    hot: true,
+    tags: ['GoldenDB', '分布式事务', 'GTID', '2PC', '补偿'],
+    summary: 'GTM 分配全局 GTID，写进每行的隐含列；CN 作协调者走改进 2PC，所有 DN 统一提交；某个 DN 提交失败时，DBAgent 按 GTID 从 binlog 构造反向语句回滚。',
+    sections: [
+      { h: '30 秒速答', html: '<p>核心是 <strong>GTM（全局事务管理器）</strong>：它为每个分布式写事务分配一个全局唯一、递增的 <strong>GTID</strong>；每张表都有一个 GTID 隐含列，写数据时一并写入。CN 作为协调者，基于<strong>改进的两阶段提交</strong>协调多个数据节点，所有 DN 统一提交。</p><p>关键差异在失败处理：如果某个 DN 提交失败，<strong>DBAgent 解析 binlog 找到携带该 GTID 的事务，构造反向语句把它回滚掉</strong>。所以原子性不是靠「所有节点都成功」，而是靠「已提交的也能补偿回来」。</p>' },
+      { h: '展开：为什么普通 2PC 不够', html: '<p>普通 2PC 的软肋在提交阶段：协调者发出 COMMIT 后，如果部分参与者提交成功、部分失败或失联，就会留下跨节点的不一致；协调者自己宕机还会阻塞参与者。GoldenDB 的思路是把「谁属于同一个事务」变成数据的一部分——GTID 写进每一行，于是任何节点都能从自己的 binlog 里认出这个事务，进而反向抵消。</p><p>GTID 同时承担两个角色：一是<strong>定位</strong>，补偿时按 GTID 找事务；二是<strong>全局锁</strong>，更新数据时同步更新 GTID，配合 GTM 维护的活跃事务集合做并发控制与隔离。为了减少和 GTM 的交互，申请和释放 GTID 都做了批量优化。</p>' },
+      { h: '场景与取舍', html: '<p>强一致是有代价的：跨分片事务要协调多个 DN、写 GTID、可能触发补偿，链路明显长于单分片事务。所以设计上要尽量让核心交易命中同一个分片——这也是分片键要选「业务高频、稳定」的原因。真正无法避免的跨片事务（转账、对账）才交给 GTM + 2PC + 补偿兜底。</p><p>补偿不是免费的：要解析 binlog、生成反向 SQL、再下发执行，期间数据处于「已提交但将被撤销」的中间态，所以反向语句必须幂等，链路上要有重试和可观测。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>GTID 和 MySQL 的 GTID 是一回事吗？</strong> 不是。MySQL GTID 标识复制流中的事务；这里是分布式事务的全局标识，由 GTM 统一分配，还兼做行上的全局锁。</li><li><strong>GTM 挂了怎么办？</strong> 主备部署，主故障自动切备；进一步用 GTM 集群按租户绑定，单个 GTM 切换只影响它绑定的租户。</li><li><strong>为什么不用 TCC / 消息最终一致？</strong> 那是应用层方案，要求业务改造成 Try/Confirm/Cancel 或自己做幂等；GoldenDB 想在数据库层对应用透明。</li><li><strong>补偿失败怎么办？</strong> 反向语句要可重试且幂等，极端情况人工介入；所以补偿链路本身必须可观测。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只答「两阶段提交」，讲不出提交失败后的处理。</li><li>把 GTID 说成 MySQL 复制用的 GTID。</li><li>说它是 TCC 或最终一致——官方口径是强一致。</li><li>忽略 GTID 隐含列，讲不清补偿靠什么定位到具体事务。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'GoldenDB 分布式数据库体系介绍（博客园）', url: 'https://www.cnblogs.com/smart-cloud/p/19863378', note: '按 2PC、补偿机制、GTID 三段讲分布式事务，是这道题的典型追问顺序' },
+      { title: '金篆 GoldenDB GDCA 认证题库', url: 'https://www.toutiao.com/a7377600335885386292', note: '含「GTID 由 GTM 分配、用于定位回滚事务」等判断题' }
+    ],
+    refs: [
+      { title: 'GoldenDB V6 技术白皮书 - 4.1 分布式事务', url: 'https://www.zte.com.cn/content/dam/zte-site/res-www-zte-com-cn/goldendb/250828%E5%86%85%E5%AE%B9%E6%9B%B4%E6%96%B0%E7%B4%A0%E6%9D%90/%E4%B8%AD%E5%85%B4%E9%80%9A%E8%AE%AFGoldenDB%E6%95%B0%E6%8D%AE%E5%BA%93V6%E6%8A%80%E6%9C%AF%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf', supports: 'GTM 记录 GTID 与状态、GTID 隐含列、所有 DN 统一 COMMIT、DBAgent 解析 binlog 构造反向回滚语句、改进的两阶段提交、GTID 作为全局锁、批量申请释放' },
+      { title: 'GoldenDB 分布式数据库产品页（中兴通讯）', url: 'https://zte.com.cn/china/solutions_latest/GoldenDB', supports: '「独创全局事务管理器实现对应用透明的分布式事务强一致性」' }
+    ]
+  },
+  {
+    id: 'goldendb-sharding',
+    title: 'GoldenDB 的分片策略有哪些？分片键怎么选？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '12:30',
+    read: 7,
+    hot: true,
+    tags: ['GoldenDB', '分片策略', '分片键', '数据倾斜'],
+    summary: '五种策略：哈希求均匀、范围适合时间数值、列表适合枚举、复制表消除跨节点 JOIN、多级分片应对多法人。分片键三原则是离散均匀、业务高频、稳定不变。',
+    sections: [
+      { h: '30 秒速答', html: '<p>官方列了五种：<strong>哈希</strong>、<strong>范围</strong>、<strong>列表</strong>、<strong>复制</strong>、<strong>多级分片</strong>。</p><ul><li>哈希：把数据均匀打散到各安全组，适合分片字段上的等值查询。</li><li>范围：按时间、日期、数值区间划分，适合按月/按天归档，但容易写出热点。</li><li>列表：按机构代码、地区代码这类枚举值划分。</li><li>复制：小表在每个节点存一份，消除跨节点 JOIN。</li><li>多级分片：最多 5 层分片规则，配合二级分区最多 7 层，典型场景是多法人隔离。</li></ul><p>分片键三原则：<strong>离散均匀</strong>（不倾斜）、<strong>业务高频</strong>（查询和关联都带它）、<strong>稳定不变</strong>（极少更新）。</p>' },
+      { h: '展开：分片和分区的区别', html: '<p>分片是把一张表的数据按规则分布到<strong>不同节点</strong>，解决的是单机存不下、单节点扛不住；分区是在<strong>同一个节点内</strong>把表切成多个物理段，解决的是单表过大带来的管理和扫描成本。GoldenDB 两者都支持，并且可以叠加成多级：先按法人分片，再按时间分区。</p><p>分片键的选择面比想象中宽：官方说分片键和分区键支持主键、唯一索引、非唯一索引、全局分区索引和普通字段，索引可以建在任意列上。而且支持在线更换分片键、甚至 UPDATE 分片键，底层靠在线重分布完成。</p>' },
+      { h: '场景与取舍', html: '<p>银行核心常见组合：账号哈希保证交易均匀，机构代码列表满足法人/分行隔离，日期范围做历史数据归档，参数表用复制。选错分片键的代价很大：用「状态」「性别」这种低基数列会导致严重倾斜；用「时间」做唯一分片键会让最新数据全落在一个分片，形成写热点。</p><p>复制表不是免费的：每个节点一份，写入要同步到所有节点，写放大明显，只适合不常改的小表。多级分片灵活但运维复杂，规则越深，跨片查询和重分布的成本越高。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>分片键能改吗？</strong> 能，官方支持在线更换分片键和 UPDATE 分片键，但要走数据重分布，代价不小，所以设计阶段就要定好。</li><li><strong>哈希分片一定均匀吗？</strong> 不一定。哈希只保证算法均匀，如果实际数据集中在少数值上，照样倾斜，要看数据的真实分布。</li><li><strong>为什么关联表要用相同分片策略？</strong> 分片策略一致，关联才能下推到 DN 本地执行；否则要拉到 CN 做跨节点关联，性能差很多。</li><li><strong>多级分片解决什么问题？</strong> 单层分片表达不了「先按法人、再按机构、再按时间」这类多维隔离需求。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把分片和分区混为一谈。</li><li>认为哈希一定不会倾斜。</li><li>用低基数或频繁更新的列做分片键。</li><li>只说复制表「查询快」，不提写入放大和一致性成本。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'GoldenDB 分布式数据库开发规范考试题（人人文库）', url: 'https://m.renrendoc.com/paper/537224430.html', note: '简答题直接问「分片键选择三大核心原则」，并给出主键与分片键关系的判断题' },
+      { title: '金篆 GoldenDB GDCA 认证题库', url: 'https://www.dunling.com/13516.html', note: '含 distributed by / partition by 关键字、hash 分片是否均匀等题' }
+    ],
+    refs: [
+      { title: 'GoldenDB V6 技术白皮书 - 4.2.4 数据分片功能', url: 'https://www.zte.com.cn/content/dam/zte-site/res-www-zte-com-cn/goldendb/250828%E5%86%85%E5%AE%B9%E6%9B%B4%E6%96%B0%E7%B4%A0%E6%9D%90/%E4%B8%AD%E5%85%B4%E9%80%9A%E8%AE%AFGoldenDB%E6%95%B0%E6%8D%AE%E5%BA%93V6%E6%8A%80%E6%9C%AF%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf', supports: '哈希/范围/列表/复制/多级分片五类策略及适用场景、5 层分片规则与 7 层分片分区能力、分片键可用主键/唯一索引/普通字段、支持在线更换与 UPDATE 分片键' }
+    ]
+  },
+  {
+    id: 'goldendb-cross-shard-query',
+    title: '跨分片查询为什么慢？全局索引和复制表怎么用？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '12:25',
+    read: 7,
+    hot: false,
+    tags: ['GoldenDB', '全局索引', '复制表', '执行计划'],
+    summary: '不带分片键又没有全局索引，就只能下发所有分片、再由 CN 汇总，网络和内存都吃不消。优化手段是全局索引先定位分片、小表用复制策略、关联表分片策略对齐。',
+    sections: [
+      { h: '30 秒速答', html: '<p>如果查询列上没有可用的全局索引，CN 就无法判断数据在哪个分片，只能<strong>下发到所有分片</strong>，各 DN 本地执行后把结果回给 CN，由 CN 做汇总、排序、聚合。慢在三处：广播的网络开销、各分片的扫描量、CN 汇总时的内存和 CPU。</p><p>三个主要优化手段：<strong>全局索引</strong>先定位记录所在分片；<strong>复制表</strong>把小表复制到每个节点，消除跨节点 JOIN；<strong>关联表分片策略对齐</strong>，让 JOIN 能下推到 DN 本地做。</p>' },
+      { h: '展开：全局索引解决什么', html: '<p>本地索引只能在一个分片内定位，跨分片就必须有个「全局目录」告诉你这行在哪个分片。GoldenDB 的全局索引就是干这个的：先查全局索引拿到分片信息，再把查询下发到正确的分片，最后用 DN 上的本地索引取数据。官方还支持全局唯一索引和全局二级分区索引，后者可以在不依赖主键和分区键的情况下建，对非分区键查询更友好。</p><p>创建索引是在线操作，不阻塞并发的 INSERT/UPDATE/DELETE；对分区做 truncate 或 drop 时，全局索引也不会失效。代价是写入时要同步维护索引，写放大和一致性成本都上去了，所以不能所有列都建全局索引。</p>' },
+      { h: '场景与取舍', html: '<p>全局索引适合「查询频率高、过滤性强、写入不太频繁」的列，比如订单号查订单。如果某张表写多读少，建全局索引反而拖慢写入。复制表适合参数表、字典表这种不常改的小表；表一大，每个节点存一份的内存和同步成本都不可接受。</p><p>另一个常被忽略的点是结果集：跨分片查询的排序、分页、聚合都在 CN 做，深分页或大结果集很容易把 CN 的内存打满。这类查询要么改成分页游标，要么从业务上限制返回量。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么确认走了全分片扫描？</strong> 看执行计划。GoldenDB 支持分别输出 CN 侧和 DN 侧的执行计划，也能一起输出，配合 explain、hint、outline 分析。</li><li><strong>全局索引和本地索引的区别？</strong> 本地索引只在单个分片内有效；全局索引跨分片定位，本身也是一张分布式结构，需要额外维护。</li><li><strong>为什么不干脆每个列都建全局索引？</strong> 写入要同步维护，索引越多写越慢，存储和一致性成本也越高。</li><li><strong>复制表和全局索引能互相替代吗？</strong> 不能。复制表解决「小表被频繁关联」，全局索引解决「非分片键的快速定位」。</li></ul>' },
+      { h: '易错点', html: '<ul><li>以为 CN 会把所有分片的数据拉到本地再算——它是下发查询、汇总结果。</li><li>忽略 CN 汇总阶段的排序和聚合开销。</li><li>说「加索引就一定快」，跨分片仍然要广播或走全局索引。</li><li>把复制表当成万能的读优化手段，不看写入成本。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'GoldenDB 分布式数据库开发规范考试题（人人文库）', url: 'https://m.renrendoc.com/paper/537224430.html', note: '把「查询不带分片键触发全分片扫描」「全局索引不能无限制创建」列为判断题' },
+      { title: 'GoldenDB 整体架构解析（ITPUB）', url: 'https://blog.itpub.net/31444449/viewspace-3182474', note: '说明 CN 负责生成分布式执行计划并汇总结果，是理解跨片查询的基础' }
+    ],
+    refs: [
+      { title: 'GoldenDB V6 技术白皮书 - 4.2.6 索引机制 / 4.2.12 执行计划', url: 'https://www.zte.com.cn/content/dam/zte-site/res-www-zte-com-cn/goldendb/250828%E5%86%85%E5%AE%B9%E6%9B%B4%E6%96%B0%E7%B4%A0%E6%9D%90/%E4%B8%AD%E5%85%B4%E9%80%9A%E8%AE%AFGoldenDB%E6%95%B0%E6%8D%AE%E5%BA%93V6%E6%8A%80%E6%9C%AF%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf', supports: '全局索引跨分片定位、全局唯一索引与全局二级分区索引、建索引 online 不阻塞 DML、可分别查看 CN/DN 执行计划、hint 与 outline' }
+    ]
+  },
+  {
+    id: 'goldendb-high-availability',
+    title: 'GoldenDB 的高可用是怎么做的？同城 RPO=0 靠什么？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '12:20',
+    read: 7,
+    hot: true,
+    tags: ['GoldenDB', '高可用', 'RPO', 'RTO', '两地三中心'],
+    summary: '安全组内一主多备实时复制，主故障自动切换，官方口径 RTO<8s、RPO=0；副本可跨机房跨城市，支持同城双中心、两地三中心、多地多中心。',
+    sections: [
+      { h: '30 秒速答', html: '<p>靠三层：<strong>多副本</strong>、<strong>一致性复制</strong>、<strong>自动切换</strong>。每个安全组内一主多备，数据实时复制；主节点故障自动切到备节点。官方口径是<strong>故障自愈时间小于 8 秒、RPO=0</strong>。</p><p>部署上支持单数据中心、同城三中心、同城双中心、两地三中心、多地多中心。集群中任意<strong>小于副本半数</strong>的数据损坏不会导致数据丢失。CN、GTM、管理节点自身也都是主备或集群，整条链路没有单点。</p>' },
+      { h: '展开：RPO=0 到底靠什么', html: '<p>RPO=0 意味着故障切换后一条已提交事务都不能丢，这要求提交前就确保数据已经在足够多的副本上。产品页的说法是「多地多中心保障数据高可靠，实现同城 RPO=0；增强的多数派协议实现一致性复制」。翻成工程语言：同城副本没收到，事务就不能算提交成功；只有多数派确认，才允许对外返回成功。</p><p>这也解释了为什么异地通常是异步的：跨城同步会把这些延迟直接加到交易 RT 上。所以「同城 RPO=0 + 异地异步」是常见组合，异地的 RPO 取决于复制延迟，不能笼统说三副本就一定零丢失。</p>' },
+      { h: '场景与取舍', html: '<p>副本越多可靠性越高，但每次写都要同步到更多节点，写放大和网络开销上升。同城双中心能扛机房级故障，两地三中心再加一个异地灾备，成本也随之上去了。对银行核心，通常按业务安全等级选：A+ 类业务要求异地灾备，普通业务同城双中心就够。</p><p>切换快不等于无损：自动切换要防脑裂，需要仲裁或多数派机制；切过去之后还要考虑旧主恢复后怎么重新加入、数据怎么追平。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>RPO 和 RTO 分别是什么？</strong> RPO 是能容忍丢多少数据（越小越好，0 是不丢），RTO 是能容忍停多久（越小越好）。官方给的是 RPO=0、RTO<8s。</li><li><strong>备机读会不会读到旧数据？</strong> 同步复制下备机拿到的是已提交数据；如果配了异步或延迟复制，就可能读到旧值，读写分离要按业务容忍度配。</li><li><strong>怎么防脑裂？</strong> 靠多数派/仲裁，只有拿到足够副本确认的一侧才能继续提供写服务。</li><li><strong>GTM 和 CN 也要高可用吗？</strong> 要。GTM 主备加集群，CN 无状态多节点，管理节点也多节点部署。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 RPO 和 RTO 说反。</li><li>认为「三副本」必然 RPO=0，忽略跨城异步的情况。</li><li>只讲 DN 的高可用，漏掉 GTM、CN、管理节点。</li><li>把「自动切换」说成「业务无感」——切换期间连接会断，要有重连和重试。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'GoldenDB 分布式数据库金融级高可用架构设计理念（墨天轮）', url: 'http://www.modb.pro/db/2073944971108491264', note: '按 99.999% 可用性、RPO=0、快同步、两地三中心展开，是这道题的典型问法' },
+      { title: '中信银行 GoldenDB 研发与应用实践问答（CSDN）', url: 'https://blog.csdn.net/enmotech/article/details/107703822', note: '现场追问 GTM 高可靠如何设计、同城 RPO 如何保证' }
+    ],
+    refs: [
+      { title: 'GoldenDB V6 技术白皮书 - 3.3 可靠性方案设计', url: 'https://www.zte.com.cn/content/dam/zte-site/res-www-zte-com-cn/goldendb/250828%E5%86%85%E5%AE%B9%E6%9B%B4%E6%96%B0%E7%B4%A0%E6%9D%90/%E4%B8%AD%E5%85%B4%E9%80%9A%E8%AE%AFGoldenDB%E6%95%B0%E6%8D%AE%E5%BA%93V6%E6%8A%80%E6%9C%AF%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf', supports: '四类节点均容忍单点故障、故障自愈 RTO<8S 且 RPO=0、支持单中心/同城三中心/同城双中心/两地三中心/多地多中心、任意小于副本半数的数据损坏不丢数据' },
+      { title: 'GoldenDB 分布式数据库产品页（中兴通讯）', url: 'https://zte.com.cn/china/solutions_latest/GoldenDB', supports: '多地多中心同城 RPO=0、增强的多数派协议实现一致性复制与有序主备切换' }
+    ]
+  },
+  {
+    id: 'goldendb-scale-out',
+    title: 'GoldenDB 在线扩容时，数据重分布是怎么做的？',
+    category: '数据库',
+    date: '2026-12-02',
+    time: '12:15',
+    read: 6,
+    hot: false,
+    tags: ['GoldenDB', '扩容', '数据重分布', '在线迁移'],
+    summary: '后台迁移存量加日志回放追增量，智能过滤减少搬迁、多表并发提效，最后差距很小时短暂禁写（秒级），不影响读，做到业务基本无感知。',
+    sections: [
+      { h: '30 秒速答', html: '<p>扩容加的是数据节点或安全组，但数据不会自动跑过去，要做<strong>数据重分布</strong>：后台把存量数据从源分片迁到目标分片，同时用<strong>日志回放</strong>追平迁移期间的新写入，反复逼近，直到两边只差少量数据。</p><p>最后追平阶段会<strong>短暂禁写</strong>，官方说法是对在线业务影响秒级、不影响读服务。整个过程在 Insight 上可视化操作，支持暂停、继续、取消和失败重试。</p>' },
+      { h: '展开：为什么能做到「业务无感知」', html: '<p>关键在于把「搬数据」拆成可并行的两段：存量走后台批量迁移，增量靠日志回放持续追。官方还做了三件优化：智能识别源分片和目标分片的信息，尽量少搬数据；支持多表并发重分布，避免关联表分片策略临时不一致导致 SQL 无法下推；用极限逼近和循环回放，把切换前的差距压到最小。</p><p>所以「无感知」不是全程无锁，而是把不可用的窗口从「几小时」压缩到「秒级禁写」。这个区别面试里很容易被追问。</p>' },
+      { h: '场景与取舍', html: '<p>重分布不只为扩容：缩容、以及把关联表的分片策略调整一致（让 JOIN 能下推）也会用到。它支持任意分片策略之间的重分布，不要求设计初期就精确规划好未来分布，这是相对「预分片」方案的优势。</p><p>代价是实打实的：数据移动消耗网络和 IO，表越大、越热，窗口越长。生产上要选低峰期、控制并发度，并提前评估目标分片的容量，别搬完又满了。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么不能只改路由规则？</strong> 因为数据还在原分片，改完路由会查不到。必须先把数据搬过去，路由才能切。</li><li><strong>迁移期间的新写入怎么办？</strong> 记日志，迁移存量后回放增量，反复追平。</li><li><strong>最后的禁写窗口有多长？</strong> 官方口径是秒级，因为只在新旧分片差距很小时才禁写；具体取决于最后的差距和切换速度。</li><li><strong>中途失败怎么办？</strong> Insight 上可以暂停、继续、取消和重试，不用从头再来。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把扩容说成「加机器就完事」，漏掉重分布。</li><li>说重分布全程不加锁——最后追平阶段有秒级禁写。</li><li>以为只支持哈希分片之间的迁移，实际上支持任意分片策略之间。</li><li>只考虑搬数据，不评估目标分片容量和业务低峰窗口。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '金篆 GoldenDB GDCA 认证题库', url: 'https://www.dunling.com/13516.html', note: '含「通用重分布哪个阶段会禁表」「hash 桶迁移与通用重分布的取舍」等题' },
+      { title: 'GoldenDB 分布式数据库开发规范考试题（人人文库）', url: 'https://m.renrendoc.com/paper/537224430.html', note: '把「避免热点分片、批量操作轻量化」列为高并发开发规范，与扩容后的分布有关' }
+    ],
+    refs: [
+      { title: 'GoldenDB V6 技术白皮书 - 4.3.3 数据重分布', url: 'https://www.zte.com.cn/content/dam/zte-site/res-www-zte-com-cn/goldendb/250828%E5%86%85%E5%AE%B9%E6%9B%B4%E6%96%B0%E7%B4%A0%E6%9D%90/%E4%B8%AD%E5%85%B4%E9%80%9A%E8%AE%AFGoldenDB%E6%95%B0%E6%8D%AE%E5%BA%93V6%E6%8A%80%E6%9C%AF%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf', supports: '后台迁移与日志回放、智能过滤、多表并发、极限逼近与循环回放、仅少量差距时禁写且影响秒级不影响读、支持任意分片策略间重分布、Insight 可视化操作' }
+    ]
   }
 ];
 
