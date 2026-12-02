@@ -18,7 +18,8 @@
     '算法': '#6e6e73',
     '系统设计': '#c2410c',
     '行为面': '#8e8e93',
-    'AI工程': '#1e40af'
+    'AI工程': '#1e40af',
+    '消息队列': '#7a4b00'
   };
 
   var STORE_KEY = 'interview-blog-mastered-v1';

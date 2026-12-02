@@ -3245,6 +3245,268 @@ window.INTERVIEW_POSTS = [
     refs: [
       { title: 'GoldenDB V6 技术白皮书 - 4.3.3 数据重分布', url: 'https://www.zte.com.cn/content/dam/zte-site/res-www-zte-com-cn/goldendb/250828%E5%86%85%E5%AE%B9%E6%9B%B4%E6%96%B0%E7%B4%A0%E6%9D%90/%E4%B8%AD%E5%85%B4%E9%80%9A%E8%AE%AFGoldenDB%E6%95%B0%E6%8D%AE%E5%BA%93V6%E6%8A%80%E6%9C%AF%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf', supports: '后台迁移与日志回放、智能过滤、多表并发、极限逼近与循环回放、仅少量差距时禁写且影响秒级不影响读、支持任意分片策略间重分布、Insight 可视化操作' }
     ]
+  },
+  {
+    id: 'mq-why-and-cost',
+    title: '为什么要用消息队列？引入 MQ 后又会带来哪些问题？',
+    category: '消息队列',
+    date: '2026-12-02',
+    time: '13:30',
+    read: 6,
+    hot: true,
+    tags: ['MQ', '解耦', '异步', '削峰'],
+    summary: '用 MQ 只为一件事：把同步调用换成异步投递，换来解耦、异步、削峰；代价是可用性链路变长、一致性变难、复杂度上升。能背出代价，这题才算答完整。',
+    sections: [
+      { h: '30 秒速答', html: '<p>MQ 的价值就三个词：<strong>解耦、异步、削峰</strong>。解耦是上游不用知道下游是谁、有几个；异步是把非核心动作移出主流程，接口不用等；削峰是流量先落队列，下游按自己的处理能力匀速消费。</p><p>代价也是三条：<strong>可用性变差</strong>（多了一跳 Broker，它挂整条链路受影响）、<strong>一致性变难</strong>（本地事务和发消息不是一个原子操作）、<strong>复杂度上升</strong>（重复、丢失、乱序、积压都要自己兜）。所以面试里只答三个好处是半成品，答出代价才是完整答案。</p>' },
+      { h: '展开：三个价值各自解决了什么', html: '<ul><li><strong>解耦</strong>：支付成功后只发一条「支付成功」事件，积分、库存、短信各自订阅。加一个新下游，支付系统一行代码都不用改。原来的写法是支付系统要依次调用这三个服务，每加一个就改一次代码、发一次版。</li><li><strong>异步</strong>：主流程只做「写库 + 发消息」，发券、发短信这些不影响用户看到结果的动作放到后台。接口 RT 从「累加所有下游耗时」变成「只算主流程」。</li><li><strong>削峰</strong>：秒杀峰值可能是数据库承受能力的几十倍，队列当缓冲池，下游按固定速率消费，把瞬时洪峰摊平成一段时间的高水位。这是「队列长度换稳定性」。</li></ul>' },
+      { h: '场景与取舍', html: '<p>判断一个动作该不该走 MQ，问一句就够：<strong>这个动作失败，主流程能不能继续？</strong>能，就可以异步；不能（比如扣款结果必须立刻返回），就别异步。</p><ul><li>适合：下游非强实时、业务上可最终一致、有明显峰值、下游有多个。</li><li>不适合：同步查询类接口、要求强一致的资金操作、调用频率极低的场景。低频调用引入 MQ，等于用一套中间件换一次 RPC，运维成本完全不划算。</li></ul><p>用不用 MQ 也是一个架构权衡：线程池异步、定时任务补偿都能解决一部分「异步」需求，但它们解决不了跨进程、跨机房、一对多广播和削峰。反过来，如果你的问题只是「接口慢」，先看看是不是某个 RPC 该并行、该加缓存，别急着上中间件。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>不用 MQ 行不行？</strong>可以。单机内用线程池 + 内存队列，跨服务用同步调用加重试，峰谷差用限流。MQ 解决的是「跨进程 + 削峰 + 广播」这三件事的组合，缺一条就可以考虑更轻的方案。</li><li><strong>MQ 挂了怎么办？</strong>生产端要能降级：本地消息表落库后由定时任务补发，或者临时降级成同步调用、落本地文件。消费端要能停服不丢消息——消息还在 Broker 里，重启继续消费。</li><li><strong>消息发出去了，业务失败了怎么办？</strong>这是「本地事务和消息不一致」，三种解法：本地消息表（同一个库事务里写业务表和消息表，再异步发）、RocketMQ 事务消息（半消息 + 回查）、定时对账补偿。</li><li><strong>异步之后用户看到的结果变了吗？</strong>变了。接口返回成功只代表「请求已受理」，不代表下游做完了。前端要用「处理中」状态 + 轮询/推送，这是产品设计要跟着改的地方。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把「异步」说成「更快」。总耗时没变，只是主流程不再等；下游该花的时间一分没少。</li><li>忘了错误也被异步了。同步调用失败会抛异常，异步之后下游失败主流程根本不知道，必须有监控、重试、死信和对账。</li><li>所有链路都上 MQ。查询接口、强一致操作、低频调用都不适合，硬套只会让系统更难排查。</li><li>以为 MQ 天然不丢消息。可靠投递是配出来的，不是中间件送的。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'JavaGuide 面试突击版 - 消息队列面试题总结', url: 'https://interview.javaguide.cn/high-performance/message-queue-interview-questions.html', note: '把「为什么用 MQ、有什么缺点」列为消息队列开篇必答题' },
+      { title: '消息队列面试高频题：从基础到 Kafka、RocketMQ、RabbitMQ', url: 'http://mp.weixin.qq.com/s?__biz=MzcwMDMxODU5MQ==&mid=2247483679&idx=1&sn=05a4263a6c312c2da7823ad30d6c09e4', note: '明确要求答出解耦/异步/削峰三个关键词后主动补可用性、复杂度、一致性三类代价' }
+    ],
+    refs: [
+      { title: 'Azure Architecture Center - Queue-Based Load Leveling pattern', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling', supports: '队列作为缓冲区把突发负载摊平、下游按可控速率消费的标准说法' },
+      { title: 'Apache RocketMQ - 事务消息', url: 'https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage', supports: '本地事务与消息发送的一致性靠事务消息解决，官方给出的半消息 + 回查链路' }
+    ]
+  },
+  {
+    id: 'mq-message-loss',
+    title: '如何保证消息不丢失？',
+    category: '消息队列',
+    date: '2026-12-02',
+    time: '13:25',
+    read: 7,
+    hot: true,
+    tags: ['MQ', '可靠性', 'acks', '持久化'],
+    summary: '消息只在三个地方丢：生产端没确认就当成功、Broker 没落盘没副本、消费端提前 ack。三段各堵一次，缺一段都白搭。',
+    sections: [
+      { h: '30 秒速答', html: '<p>一条消息的生命周期只有三段，每段都有各自的丢法：</p><ul><li><strong>生产端</strong>：发出去了但 Broker 没收到，或者收到了没确认，生产者却当成成功。解法是等确认 + 失败重试。</li><li><strong>Broker 端</strong>：消息进了内存没落盘，或落盘了但机器挂了没有副本。解法是多副本 + 按需刷盘。</li><li><strong>消费端</strong>：业务还没处理完就先 ack/提交位点，处理到一半进程挂了，Broker 以为已消费。解法是处理完再确认。</li></ul><p>所以这题的标准答法是三段式，每段说清「默认情况下会怎么丢」和「怎么堵」，而不是只背一句「持久化 + 多副本 + 手动 ACK」。</p>' },
+      { h: '展开：三端各自的具体手段', html: '<p><strong>生产端</strong>：Kafka 用 <code>acks</code> 控制确认级别。<code>acks=0</code> 不等确认（最快、最不安全）；<code>acks=1</code> 只等 leader 写入；<code>acks=all</code> 等当前 ISR 全部写入。官方文档特别提醒了一句很容易踩的坑：acks=all 只保证「当前 ISR 全部收到」，如果 ISR 只剩一个副本，写入照样成功，但那个副本再挂就丢了，所以要配合 <code>min.insync.replicas</code> 一起用。</p><p><strong>Broker 端</strong>，三家思路不一样：</p><ul><li>Kafka 靠<strong>副本</strong>而不是靠 fsync。官方设计文档写得很清楚：所有数据立即写入文件系统的持久日志，但不一定刷盘，本质上只是进了内核 page cache。所以单机断电会丢页缓存里没刷的部分，靠多副本兜住。</li><li>RocketMQ 靠<strong>刷盘策略 + 主从角色</strong>。官方最佳实践里 <code>flushDiskType</code> 默认是 ASYNC_FLUSH，可以配成 SYNC_FLUSH；官方原话是 SYNC_FLUSH 模式下 broker 保证在给生产者确认之前把消息刷盘。主从用 <code>brokerRole</code> 配成 SYNC_MASTER + SLAVE，可靠性要求高就用同步复制。</li><li>RabbitMQ 三件套：队列 durable、消息 delivery_mode=2、开 publisher confirms。缺一个都可能丢。</li></ul><p><strong>消费端</strong>：Kafka 关掉自动提交，业务处理完再 commit；RocketMQ 处理完返回 CONSUME_SUCCESS，别在拿到消息时就返回成功。反例是最常见的错误答案：把消息丢进内存队列就 ack，然后异步慢慢处理——进程一挂，内存里的全没了，Broker 还以为消费完了。</p>' },
+      { h: '场景与取舍', html: '<p>三个端都做到最可靠，吞吐会明显下降：acks=all 要等多副本、同步刷盘要等磁盘、消费端串行确认会限制并发。所以要做分级：</p><ul><li><strong>资金/订单类</strong>：acks=all + min.insync.replicas=2 + 同步刷盘 + 消费端处理完再确认，再加对账兜底。</li><li><strong>日志/埋点类</strong>：acks=1 + 异步刷盘，允许丢，用吞吐换成本。</li></ul><p>判断标准只有一条：<strong>这条消息丢了，业务能不能靠对账或重放补回来？</strong>能补的，可靠性可以降级；补不回来的，才值得付出同步刷盘的代价。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>Kafka 不刷盘，断电不就丢了吗？</strong>会丢页缓存里还没落盘的部分，但 Kafka 的可靠性模型是「至少一个副本活着就不丢」。所以生产环境副本数 ≥2、min.insync.replicas ≥2，比纠结 fsync 更有效。</li><li><strong>acks=0/1/all 怎么选？</strong>0 是发了不管，用于可丢的监控数据；1 是 leader 写入即返回，兼顾吞吐；all 要等 ISR 全部写入，用于不能丢的业务。</li><li><strong>消费端处理成功但提交位点失败怎么办？</strong>会重复消费，所以可靠性做完必须配幂等。不丢和不重是两件事，只能靠 at-least-once + 幂等来同时满足。</li><li><strong>重试会不会把 Broker 打挂？</strong>会。重试要有退避和上限，超过上限进死信或告警，不要无限重试。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「Kafka 靠刷盘保证不丢」。官方明确不是，Kafka 的持久性靠副本，刷盘交给操作系统。</li><li>以为 acks=all 就万事大吉。ISR 缩到 1 时 acks=all 依然会丢，必须配 min.insync.replicas。</li><li>消费端「先 ack 再处理」，或者放进内存队列就 ack——这是面试官最爱抓的错。</li><li>RabbitMQ 只声明了 durable 队列，消息却没设持久化属性，重启照样丢。</li><li>只提「持久化」不提「多副本」。单机持久化挡不住磁盘损坏和机器宕机。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '面试题：如何保证消息不丢失？处理重复消息？消息有序性？消息堆积处理？', url: 'https://cloud.tencent.com/developer/article/1897273', note: '把可靠性拆成生产、存储、消费三阶段，是这道题最主流的答法' },
+      { title: '百度智能云 - 消息队列面试连环问：不丢失/重复/有序/堆积', url: 'https://cloud.baidu.com/article/3086516', note: '同一套四连问，确认「不丢失」是与重复消费、有序性并列的高频题' }
+    ],
+    refs: [
+      { title: 'Apache Kafka Documentation - Design / Replication', url: 'https://kafka.apache.org/documentation/#replication', supports: '消息被 ISR 全部写入才算 committed；acks=all 只覆盖当前 ISR；min.insync.replicas 的作用与可用性代价' },
+      { title: 'Apache Kafka Documentation - Design / Efficiency', url: 'https://kafka.apache.org/documentation/#efficiency', supports: '所有数据立即写入持久日志但不一定刷盘，本质是进内核 page cache' },
+      { title: 'Apache RocketMQ - 基本最佳实践（Broker 配置）', url: 'https://rocketmq.apache.org/zh/docs/bestPractice/01bestpractice', supports: 'flushDiskType 默认 ASYNC_FLUSH、可配 SYNC_FLUSH 且在确认生产者之前刷盘；brokerRole 支持 SYNC_MASTER' }
+    ]
+  },
+  {
+    id: 'mq-idempotent-consume',
+    title: '如何保证消息不被重复消费？',
+    category: '消息队列',
+    date: '2026-12-02',
+    time: '13:20',
+    read: 6,
+    hot: true,
+    tags: ['MQ', '幂等', '重复消费', 'at-least-once'],
+    summary: 'MQ 默认就是 at-least-once，重复投递是设计前提而不是 bug。所以问题不是「怎么不重复投递」，而是「重复了业务不能出错」——消费端幂等。',
+    sections: [
+      { h: '30 秒速答', html: '<p>先纠正前提：主流 MQ 默认投递语义是 <strong>at-least-once</strong>（至少一次），Kafka 官方文档原话就是「Kafka guarantees at-least-once delivery by default」。重复的来源有三类：消费成功但提交位点/ack 失败、网络超时导致生产端重发、消费者重启后从旧位点重放。</p><p>既然投递侧保证不了「只来一次」，就只能让消费侧做到<strong>幂等</strong>：同一条消息处理一次和多次，最终结果一样。四种做法：数据库唯一索引兜底、状态机判断、去重表（和业务写在同一个事务里）、分布式锁 / SETNX。</p>' },
+      { h: '展开：为什么会重复，以及幂等怎么做', html: '<p>Kafka 官方把投递语义分三种：at most once（可能丢、不重发）、at least once（不丢、可能重发）、exactly once（每条只处理一次）。默认是第二种。关键在于「处理」和「提交位点」不是一个原子操作——处理完、位点没提交就崩了，重启后这条消息会再来一次。</p><p>四种幂等手段，按可靠性从高到低：</p><ul><li><strong>唯一索引</strong>：最硬的一道。扣款流水号、订单号建唯一索引，重复插入直接失败，业务代码捕获后当成功处理。</li><li><strong>状态机</strong>：只允许合法跃迁。订单只能从「待支付」到「已支付」，已经是「已支付」的消息再进来直接忽略。这招对状态流转类业务最自然。</li><li><strong>去重表</strong>：消费前先插一条「消息已处理」记录，插入成功才执行业务。关键点：去重记录必须和业务写在<strong>同一个本地事务</strong>里，否则中间失败还是会出现「记录有了业务没做」或反之。</li><li><strong>分布式锁 / Redis SETNX</strong>：适合通知类、短时间窗口去重。锁只能防并发，防不了「隔了很久重放」，所以通常配一个较长的 TTL。</li></ul><p>另外要分清 Kafka 的「幂等生产者」解决的是什么：官方说明它靠 broker 给生产者分配 ID + 序列号去重，只保证<strong>生产端重发不会在日志里产生重复条目</strong>，不解决消费端重复。Kafka 的 exactly-once 也主要覆盖「读 Kafka - 处理 - 写回 Kafka」，写外部系统（数据库）仍要自己做幂等，官方也是这么说的。</p>' },
+      { h: '场景与取舍', html: '<ul><li><strong>资金类</strong>（扣款、退款、发券）：唯一索引 + 状态机双保险，再配日终对账。这类业务宁可多写一道，不能靠概率。</li><li><strong>通知类</strong>（短信、推送）：Redis SETNX + 短 TTL 就够，重复发一条短信的代价可以接受。</li><li><strong>统计类</strong>（计数、埋点）：用「按消息 ID 去重 + 累加」或者干脆改成「按维度覆盖写」，把非幂等操作改造成幂等操作。</li></ul><p>取舍点在于成本：唯一索引和去重表都要多一次写库；Redis 方案快但不够持久。选哪种取决于「重复一次的业务损失有多大」。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>用 messageId 去重行不行？</strong>要小心。生产端重试同一个批次时 ID 通常不变，但业务侧重发（比如定时补偿任务重新构造消息）ID 就变了，去重失效。用<strong>业务唯一键</strong>（订单号、流水号）比用消息 ID 可靠。</li><li><strong>「先查再处理」有什么问题？</strong>并发下有窗口：两个消费者同时查都说没处理过，然后都执行。所以查询式去重必须配唯一索引或分布式锁兜底。</li><li><strong>去重表会不会撑爆？</strong>会。按时间分区、定期归档，或者干脆把去重逻辑合并进业务表（业务表本身的唯一键就是去重表）。</li><li><strong>Kafka 开了幂等生产者还需要业务幂等吗？</strong>需要。它只覆盖生产端到日志这一段。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「配置一下就能保证不重复」。这是把 at-least-once 说成了 exactly-once。</li><li>用自增 ID 或时间戳当幂等键，天然不唯一。</li><li>去重记录和业务写入不在同一个事务，中间失败就出现状态不一致。</li><li>只说「用 Redis 去重」，不说 Redis 挂了或 key 过期后怎么办。</li><li>把「幂等」理解成「加锁」。锁解决并发，不解决重放。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '面试题：如何保证消息不丢失？处理重复消息？消息有序性？消息堆积处理？', url: 'https://cloud.tencent.com/developer/article/1897273', note: '重复消费与不丢失、有序、堆积并列为 MQ 四大连环问' },
+      { title: '消息队列面试高频题：从基础到 Kafka、RocketMQ、RabbitMQ', url: 'http://mp.weixin.qq.com/s?__biz=MzcwMDMxODU5MQ==&mid=2247483679&idx=1&sn=05a4263a6c312c2da7823ad30d6c09e4', note: '明确把「at-least-once 是默认语义、幂等是唯一可靠解」作为标准答法' }
+    ],
+    refs: [
+      { title: 'Apache Kafka Documentation - Message Delivery Semantics', url: 'https://kafka.apache.org/documentation/#semantics', supports: '三种投递语义定义；默认 at-least-once；幂等生产者靠 producer ID + 序列号去重；exactly-once 的适用范围' },
+      { title: 'Apache Kafka Documentation - Design', url: 'https://kafka.apache.org/documentation/#design', supports: '消费位点提交与处理顺序决定了 at-most-once / at-least-once 的差别' }
+    ]
+  },
+  {
+    id: 'mq-ordering',
+    title: '如何保证消息的顺序性？',
+    category: '消息队列',
+    date: '2026-12-02',
+    time: '13:15',
+    read: 6,
+    hot: true,
+    tags: ['MQ', '顺序消息', '分区', 'MessageGroup'],
+    summary: '全局有序几乎没人真需要，代价是单分区单消费者。业务要的是「同一业务键有序」：按 key 进同一分区/队列，消费端对该分区串行处理。',
+    sections: [
+      { h: '30 秒速答', html: '<p>先把问题拆成两级：</p><ul><li><strong>全局有序</strong>：整个 Topic 所有消息严格 FIFO。只能一个分区 + 一个消费者串行处理，吞吐直接砍到底，绝大多数业务不需要。</li><li><strong>局部有序</strong>（多数场景要的）：同一个业务键的消息有序，比如同一订单的「创建→支付→关闭」。做法是把 key 哈希到同一分区/队列，再让这个分区串行消费。</li></ul><p>完整答案要覆盖三件事：<strong>发送侧路由到同一分区</strong>、<strong>存储侧同一队列</strong>、<strong>消费侧串行处理</strong>。缺任何一个环节，顺序都会断。</p>' },
+      { h: '展开：三家分别怎么保证', html: '<p><strong>Kafka</strong>：官方设计文档写的是生产者可以指定 key，用 key 哈希到分区。同一个 key 落同一个 partition，而 partition 内是追加写、天然有序；消费侧一个分区同一时刻只分配给组内一个消费者，所以只要消费逻辑不在内部开线程池打乱顺序，分区内就是有序的。</p><p><strong>RocketMQ</strong>：官方 5.x「顺序消息」文档把顺序性拆成生产顺序性和消费顺序性。生产侧必须满足两个条件：<strong>单一生产者</strong>（不同生产者之间无法判定先后）、<strong>串行发送</strong>（多线程并行发送也无法判定先后）。满足后，相同 MessageGroup 的消息按发送顺序存进同一队列。消费侧要求按「接收-处理-应答」串行处理；顺序消息消费失败重试时，后续消息<strong>不可被消费</strong>，必须等前面这条处理完。</p><p><strong>RabbitMQ</strong>：没有分区概念，队列本身是 FIFO。要顺序就是单队列单消费者，且不能有并发消费和重投递打乱。</p>' },
+      { h: '场景与取舍', html: '<ul><li>订单状态流转：按 orderId 做 key。</li><li>Binlog 增量同步：按表 + 主键，保证同一条记录的变更按序重放。</li><li>撮合/竞价：同一标的的委托按时间序，RocketMQ 官方文档里举的就是这个例子。</li></ul><p>取舍很清楚：<strong>有序范围越窄，并发越高</strong>。按 orderId 分区，理论上可以有几万个并行单元；一旦要求全局有序，就退化成单线程。所以面试里主动说「先问业务到底哪部分要顺序」，比直接背「单分区单消费者」高一档。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>扩分区会不会破坏顺序？</strong>会。key 哈希取模的分区数变了，同一个 key 会被路由到新分区；切换期间新旧分区里可能同时存在该 key 的消息。所以扩容要挑低峰、评估在途消息。</li><li><strong>消费失败重试怎么保序？</strong>RocketMQ 顺序消费会自动阻塞后续消息；Kafka 没有这个能力，需要业务自己把失败消息放本地重试队列、或暂停该分区消费，不能让后面的消息先过。</li><li><strong>消费端开线程池会不会乱序？</strong>会，除非按 key 分发到固定线程（同一个 key 永远落同一个 worker）。</li><li><strong>生产端多线程发送有问题吗？</strong>RocketMQ 官方明确：多线程并行发送时，不同线程产生的消息无法判定先后顺序。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「Kafka 保证全局有序」——它只保证分区内有序。</li><li>只做了发送有序，忘了消费端并发把顺序打乱。</li><li>为了「保险」要求全局有序，把吞吐压到个位数还不自知。</li><li>分区扩容后没评估 key 重分布对顺序的影响。</li><li>把 RabbitMQ 的「单队列单消费者」当成唯一方案，实际可以用多队列 + 按业务键路由来换并发。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'JavaGuide 面试突击版 - 消息队列面试题总结', url: 'https://interview.javaguide.cn/high-performance/message-queue-interview-questions.html', note: '把「全局有序 vs 部分有序」和「同 key 进同分区」作为标准答法' },
+      { title: '面试题：如何保证消息不丢失？处理重复消息？消息有序性？消息堆积处理？', url: 'https://cloud.tencent.com/developer/article/1897273', note: '顺序性与不丢失、重复、堆积同属四大高频连环问' }
+    ],
+    refs: [
+      { title: 'Apache RocketMQ - 顺序消息', url: 'https://rocketmq.apache.org/zh/docs/featureBehavior/03fifomessage', supports: '顺序性由 MessageGroup 判定；生产侧要求单一生产者 + 串行发送；消费侧串行处理；重试时后续消息阻塞；不同生产者之间无法判定先后' },
+      { title: 'Apache Kafka Documentation - Design / The Producer', url: 'https://kafka.apache.org/documentation/#design', supports: '生产者可指定 key 并哈希到分区，同一 key 落同一分区' }
+    ]
+  },
+  {
+    id: 'mq-backlog',
+    title: '消息积压怎么处理？',
+    category: '消息队列',
+    date: '2026-12-02',
+    time: '13:10',
+    read: 6,
+    hot: true,
+    tags: ['MQ', '消息积压', '扩容', '分区'],
+    summary: '先定位是消费太慢、消费卡在重试、还是生产突增，再决定扩消费、扩分区还是丢弃。扩容必须同时扩分区，否则新加的消费者分不到分区。',
+    sections: [
+      { h: '30 秒速答', html: '<p>积压 = 生产速率持续大于消费速率。处理顺序固定三步：</p><ul><li><strong>先定位</strong>：看消费 TPS、消费失败率、单条处理耗时、消费线程是否打满、下游（DB/接口）是不是瓶颈。</li><li><strong>再分类</strong>：是消费逻辑慢、毒消息反复重试，还是生产突然放量。三种原因的解法完全不同。</li><li><strong>最后动手</strong>：扩消费者（必须同时扩分区/队列）、优化消费逻辑（批量、异步、去慢 SQL）、或临时转储 + 丢弃非核心消息。</li></ul><p>最容易答错的一句是「加机器」——在 Kafka/RocketMQ 里，消费者数量超过分区/队列数，多出来的消费者就是空转。</p>' },
+      { h: '展开：三类原因和解法', html: '<p><strong>原因一：消费逻辑慢。</strong>典型是单条消息里同步调 RPC、逐条写库、大事务。解法是批量消费（一次拉一批、批量 insert/update）、把非核心动作再异步、优化慢 SQL 和索引。RocketMQ 官方最佳实践里专门有一节讲「提高消费并行度」和「批量方式消费」。</p><p><strong>原因二：毒消息反复重投。</strong>某条消息必然失败（脏数据、依赖的服务一直报错），重试队列越堆越多。这时候扩消费者没用，只会让同一条消息被更多次重试。要先看消费失败率，把这类消息挑出来进死信或人工处理。</p><p><strong>原因三：生产突增。</strong>大促、补数据、上游 bug 循环发送。要么入口限流，要么下游临时扩容顶过去。</p><p>扩容的正确姿势：Kafka 一个分区同一时刻只能给组内一个消费者，所以消费者数上限就是分区数；RocketMQ 同理受队列数限制，但可以额外调大消费线程数。真要扩，先扩分区/队列，再加实例——注意扩分区会改变 key 的哈希分布，影响顺序性。</p>' },
+      { h: '场景与取舍', html: '<p>按紧急程度选方案：</p><ul><li><strong>几小时内必须清空</strong>：新建一个分区数更多的 Topic，写个搬运消费者把积压消息转进去，然后用多倍消费者并行消费。代价是要多写一个临时程序，且顺序性会丢。</li><li><strong>可以等一两天</strong>：扩分区 + 扩消费者，让消费能力线性增长。前提是顺序性可以接受重分布。</li><li><strong>实在顶不住</strong>：丢弃非核心消息（比如日志、埋点），只保核心业务，丢弃处必须留痕 + 报警，事后能补的补。</li></ul><p>还有一个常被忽略的点：<strong>消息保留时长</strong>。积压太久可能触发过期删除，这时候要先确认保留策略，必要时临时延长，别一边清积压一边丢数据。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么加了机器 TPS 没涨？</strong>消费者数超过分区数，多出来的在空转；或者瓶颈根本不在消费端，而在数据库连接数、下游接口 RT。</li><li><strong>扩分区有什么代价？</strong>key 重分布破坏同 key 同分区、文件句柄和元数据变多、Leader 选举变慢、端到端延迟上升。分区数只能增不能减，上线前要按峰值估好。</li><li><strong>消费线程数调大就行吗？</strong>要区分「拉取线程」和「业务线程」。RocketMQ 可以调消费线程池，但下游 DB 扛不住时只是把压力往后挪。Azure 架构中心对这个现象有句很准的总结：不限下游聚合速率的自动扩容，只是把过载转移到下游依赖。</li><li><strong>积压时能直接重置位点吗？</strong>能，但等于跳过一批消息，必须确认业务可接受，并且记录跳过范围以便事后补偿。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只扩消费者不扩分区，扩容无效还不自知。</li><li>不看消费失败率就扩容，毒消息被重试更多次，反而更糟。</li><li>直接丢弃消息不留痕，事后无法补救也无法解释。</li><li>忽略消息保留时长，清积压的过程中把老消息等过期了。</li><li>把积压当成纯容量问题。多数积压是某条慢 SQL 或某个下游接口拖垮的。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '面试题：如何保证消息不丢失？处理重复消息？消息有序性？消息堆积处理？', url: 'https://cloud.tencent.com/developer/article/1897273', note: '明确给出「先定位消费慢的原因，再批量/扩队列+扩消费者」的处理顺序' },
+      { title: '消息队列面试高频题：从基础到 Kafka、RocketMQ、RabbitMQ', url: 'http://mp.weixin.qq.com/s?__biz=MzcwMDMxODU5MQ==&mid=2247483679&idx=1&sn=05a4263a6c312c2da7823ad30d6c09e4', note: '把积压处理列为 Kafka 篇和 RocketMQ 篇各自的固定追问' }
+    ],
+    refs: [
+      { title: 'Apache RocketMQ - 基本最佳实践（消费建议）', url: 'https://rocketmq.apache.org/zh/docs/bestPractice/01bestpractice', supports: '提高消费并行度、批量方式消费、跳过非重要消息等官方给出的消费端优化手段' },
+      { title: 'Apache Kafka Documentation - Design / The Consumer', url: 'https://kafka.apache.org/documentation/#design', supports: '消费者按 offset 拉取、可回退重放，决定了积压处理与位点重置的语义' }
+    ]
+  },
+  {
+    id: 'kafka-high-throughput',
+    title: 'Kafka 为什么这么快？',
+    category: '消息队列',
+    date: '2026-12-02',
+    time: '13:05',
+    read: 7,
+    hot: true,
+    tags: ['Kafka', '零拷贝', 'Page Cache', '顺序写'],
+    summary: '六件事叠加：顺序追加写、Page Cache、sendfile 零拷贝、批量 + 压缩、分区并行、稀疏索引。单看每一项都不稀奇，合起来才有量级差。',
+    sections: [
+      { h: '30 秒速答', html: '<p>Kafka 的快是一套组合拳，按数据流顺序记最不容易漏：</p><ul><li><strong>写</strong>：只追加不修改，顺序写磁盘，避开随机 I/O。</li><li><strong>存</strong>：写进操作系统的 Page Cache，不自己管内存，也不急着刷盘。</li><li><strong>发</strong>：消费时用 sendfile 零拷贝，数据从页缓存直达网卡，不经过用户态。</li><li><strong>省</strong>：生产端攒批、整批压缩，减少请求次数和字节数。</li><li><strong>并</strong>：分区并行，把单机上限变成集群上限。</li><li><strong>找</strong>：稀疏索引快速定位，不用扫全量日志。</li></ul><p>答题时最好带一句取舍收尾：这些优化都是拿「消息只能追加、消费靠 offset 顺序读」换来的，所以它擅长吞吐，不擅长复杂路由和低延迟业务语义。</p>' },
+      { h: '展开：每项到底省了什么', html: '<p><strong>顺序写</strong>：官方设计文档给了一组很有说服力的数字——线性写在 6 块 7200 转 SATA 的 RAID-5 上约 600MB/s，随机写只有约 100kB/s，差 6000 倍。Kafka 把消息只追加到日志末尾，让所有写都变成线性写。</p><p><strong>Page Cache</strong>：官方思路是「不自己在进程里缓存，全部交给操作系统」。所有数据立即写入文件系统的持久日志，但不一定刷盘，本质上就是进了内核页缓存。好处是 32GB 的机器能用到 28–30GB 缓存且没有 GC 代价，进程重启缓存还是热的。</p><p><strong>零拷贝</strong>：传统路径是「磁盘→页缓存→用户缓冲区→socket 缓冲区→网卡」，官方数的是四次拷贝、两次系统调用。用 sendfile 后，数据从页缓存直接送到网络，只剩最后一次到网卡的拷贝。官方还特别注明：<strong>开启 SSL 时不用 sendfile</strong>，因为 TLS 库在用户态。</p><p><strong>批量 + 压缩</strong>：协议层有 message set 的概念，一批消息一次网络往返、一次落盘；压缩支持 GZIP、Snappy、LZ4、Zstd，而且压缩批次在 broker 上原样落盘、原样发给消费者，broker 不做解压再压缩。</p><p><strong>分区并行</strong>：Topic 切多个 partition 分散到多台 broker，生产和消费都能横向扩。</p><p><strong>稀疏索引</strong>：每个 segment 配一个索引文件，按 offset 二分定位到大致位置再顺序扫，不用全文件遍历。</p>' },
+      { h: '场景与取舍', html: '<p>这套设计有明确的适用边界：</p><ul><li>为了吞吐牺牲了延迟：<code>linger.ms</code> 攒批就是在等更多消息，调大吞吐上去了、单条延迟也上去了。</li><li>「不刷盘」意味着单机断电会丢页缓存里的数据，可靠性靠副本而不是 fsync。</li><li>只追加、按 offset 读，决定了它没有原生的延迟消息、复杂的路由规则、按内容过滤。</li></ul><p>所以「Kafka 快」不是无条件的快，是「在日志型负载下快」。拿它做低延迟的 RPC 或复杂路由，优势立刻就没了。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>零拷贝到底省了几次拷贝？</strong>官方口径：传统 4 次拷贝 + 2 次系统调用，sendfile 之后只剩最后一次到 NIC 的拷贝。</li><li><strong>为什么不用 mmap 写数据？</strong>写走文件追加，索引才用 mmap 这类内存映射。把 mmap 当成 Kafka 写数据的手段是常见误答。</li><li><strong>数据到底在内存还是磁盘？</strong>在页缓存里，由操作系统决定何时刷盘。所以「消费追得上时磁盘几乎没有读」。</li><li><strong>页缓存和 JVM 堆比好在哪？</strong>不占堆、不受 GC 影响、重启后缓存仍然有效。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说 Kafka 把消息放在 JVM 堆里缓存——它刻意避开堆。</li><li>说零拷贝在任何配置下都生效——SSL 下官方明确不启用。</li><li>把「不刷盘」等同于「不可靠」——可靠性由副本承担，这是设计选择。</li><li>只背「顺序写 + 零拷贝」两条，漏掉批量、压缩、分区并行、稀疏索引。</li><li>把快归因于「用了磁盘所以慢不了」，没说清顺序写和随机写的量级差。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Kafka 面试题与答案（GitHub 题集）', url: 'https://github.com/KosAIGoLa/php-interview-and-answser/blob/main/kafka.md', note: '把「顺序写、零拷贝、页缓存、批量、分区并发」列为 Kafka 高性能的标准五条' },
+      { title: '面试官问：Kafka 为什么速度那么快？', url: 'https://openeuler.csdn.net/6ac671ccad85947e68ce51c8.html', note: '整理出「日志结构 + Page Cache + 零拷贝 + 批处理压缩 + 分区并行 + 稀疏索引 + Reactor」的完整链条' }
+    ],
+    refs: [
+      { title: 'Apache Kafka Documentation - Design / Efficiency', url: 'https://kafka.apache.org/documentation/#efficiency', supports: '线性写 600MB/s 与随机写 100kB/s 的对比；页缓存策略；sendfile 的四次拷贝到一次；SSL 下不启用 sendfile；批量与压缩算法' },
+      { title: 'Apache Kafka Documentation - Design / The Log', url: 'https://kafka.apache.org/documentation/#log', supports: '分区日志分段、索引与按 offset 定位的存储模型' }
+    ]
+  },
+  {
+    id: 'kafka-isr-hw-leo',
+    title: 'Kafka 的 ISR、HW、LEO 分别是什么？',
+    category: '消息队列',
+    date: '2026-12-02',
+    time: '13:00',
+    read: 7,
+    hot: true,
+    tags: ['Kafka', 'ISR', 'HW', '副本'],
+    summary: 'ISR 是和 leader 保持同步的副本集合，只有 ISR 里的副本能当选 leader；LEO 是副本日志末尾的下一个 offset；HW 是已提交的位置，消费者只能读到 HW 之前。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三个概念一句话各自定义：</p><ul><li><strong>ISR</strong>（In-Sync Replicas）：与 leader 保持「足够同步」的副本集合，包含 leader 自己。只有 ISR 中的副本才有资格被选为新 leader。</li><li><strong>LEO</strong>（Log End Offset）：每个副本日志末尾的下一个写入位置。leader 的 LEO 是它写到哪，follower 的 LEO 是它同步到哪。</li><li><strong>HW</strong>（High Watermark）：已提交位置，取 ISR 中所有副本都复制到的那个 offset。消费者<strong>只能读到 HW 之前的消息</strong>。</li></ul><p>串起来一句：消息写进 leader 后，要等 ISR 全部复制到，HW 才推进，消费者才看得见；没到 HW 的消息即使存在，也不算提交，leader 挂了可能被截掉。</p>' },
+      { h: '展开：官方原文和推进机制', html: '<p><strong>ISR 的判定</strong>：官方设计文档说，broker 要满足两个条件才算 in sync——和 controller 保持活跃会话以接收元数据更新；作为 follower 要复制 leader 的写入且不能落后太多。任一条件不满足就会被移出 ISR。落后多少算「太多」由 <code>replica.lag.time.max.ms</code> 控制。</p><p><strong>committed 的定义</strong>：官方原文是「只有当分区的所有 ISR 副本都把这条消息应用到自己的日志后，这条消息才算 committed」。同一段还给了一句关键保证：只要还有至少一个 ISR 副本活着，已提交的消息就不会丢。</p><p><strong>消费者可见性</strong>：官方明确「只有已提交的消息才会交给消费者」，所以消费者不用担心里面有消息会因为 leader 故障而消失。</p><p><strong>HW 怎么推进</strong>：KIP-101 描述了机制——follower 拉取消息，下一轮 RPC 确认收到，leader 看到其他副本也确认后就推进 HW，再通过 fetch 响应把 HW 回传给 follower。也就是说 HW 由 leader 维护、按 RPC 轮次传播，不是 follower 自己算的。</p><p>这里有个容易被忽略的点：<strong>Kafka 官方设计文档和协议文档都没有给 HW 和 LEO 下正式定义句</strong>，官方只讲了等价的「committed / 消费者只能读已提交」语义。这两个词是协议和源码层的概念，面试时能说清这一点，比背一句「HW 就是最小 LEO」更有说服力。</p>' },
+      { h: '场景与取舍', html: '<p>这两个配置决定了一致性和可用性怎么平衡，官方都写了代价：</p><ul><li><code>min.insync.replicas</code>：ISR 低于这个数就拒绝写入。官方原话是提高它能降低丢消息概率，但会降低可用性——ISR 掉到阈值以下时分区直接不可写。</li><li><code>unclean.leader.election.enable</code>：默认 false（0.11 起 Kafka 优先等一个一致的副本回来）。打开后允许非 ISR 副本当 leader，换取可用性，代价是可能丢已写入的数据。</li></ul><p>所以生产环境常见的组合是：副本数 3、min.insync.replicas=2、acks=all、unclean leader election 关闭。这套配置能容忍挂一台，挂两台就停下来不写——宁可不可用，不可丢数据。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>HW 等于 ISR 里最小的 LEO 吗？</strong>本质上是「所有 ISR 都复制到的位置」，社区常用这句话解释，但严格说 HW 是 leader 维护、通过 fetch 响应传播的，传播有延迟。KIP-101 讲的就是这个时滞带来的问题。</li><li><strong>为什么需要 leader epoch？</strong>KIP-101 指出：follower 重启时按自己记录的 HW 截断日志，如果紧接着发生快速换主，一条已提交的消息可能被截掉，造成永久丢失。改用 leader epoch 让 leader 告诉 follower 该截到哪，就不会误删。</li><li><strong>ISR 越大越安全吗？</strong>不是。ISR 大意味着要等更多副本确认，写延迟更高；而且 min.insync.replicas 卡住时更容易不可写。</li><li><strong>follower 落后了会怎样？</strong>被踢出 ISR，进 OSR；追上来后重新加入。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「HW 就是 leader 的 LEO」。那样的话 leader 一写消费者就能读到，但那条消息还没被副本确认，leader 挂掉就会消失。</li><li>把 ISR 说成「所有副本」。所有副本是 AR，ISR 只是其中同步的那部分。</li><li>以为 ISR 越多越可靠，忽略写延迟和可用性代价。</li><li>说「Kafka 官方文档明确定义了 HW 和 LEO」——实际没有，这是源码和协议层的说法。</li><li>把 unclean election 当成性能优化项，它是拿一致性换可用性的开关。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Kafka 面试题与答案（GitHub 题集）', url: 'https://github.com/KosAIGoLa/php-interview-and-answser/blob/main/kafka.md', note: '把 AR/ISR/OSR、HW、LEO 列为 Kafka 副本机制必问三件套' },
+      { title: '小红书面试真题 - Kafka 持久化机制与 ISR 原理', url: 'https://devpress.csdn.net/v1/article/detail/158320769', note: '确认 ISR 与 HW 是真实出现在面试里的追问点，且常被追问「HW 怎么保证不丢」' }
+    ],
+    refs: [
+      { title: 'Apache Kafka Documentation - Design / Replication', url: 'https://kafka.apache.org/documentation/#replication', supports: 'ISR 定义与两个 in-sync 条件；committed 的定义；只有 committed 消息对消费者可见；ISR 任一存活即不丢；min.insync.replicas 与 unclean.leader.election 的取舍' },
+      { title: 'KIP-101 - Alter Replication Protocol to use Leader Epoch rather than High Watermark for Truncation', url: 'https://cwiki.apache.org/confluence/display/KAFKA/KIP-101+-+Alter+Replication+Protocol+to+use+Leader+Epoch+rather+than+High+Watermark+for+Truncation', supports: 'HW 由 leader 推进并经 fetch 响应回传；按 HW 截断在快速换主时会丢已提交消息；leader epoch 的替代方案' }
+    ]
+  },
+  {
+    id: 'rocketmq-transaction-message',
+    title: 'RocketMQ 的事务消息是怎么实现的？',
+    category: '消息队列',
+    date: '2026-12-02',
+    time: '12:55',
+    read: 7,
+    hot: true,
+    tags: ['RocketMQ', '事务消息', '半消息', '回查'],
+    summary: '半消息 + 本地事务 + 回查。先发一条消费者看不见的半消息，本地事务成功发 Commit、失败发 Rollback；Broker 长时间收不到二次确认就回查生产者。',
+    sections: [
+      { h: '30 秒速答', html: '<p>它要解决的是「本地事务成功了，消息却没发出去」这个不一致窗口。流程三步：</p><ul><li><strong>发半消息</strong>：生产者先发一条消息给 Broker，Broker 持久化成功后回 ACK，但这条消息被标记为「暂不能投递」，消费者看不见。</li><li><strong>执行本地事务</strong>：生产者拿到 ACK 后才执行本地事务（扣款、下单），成功就发 Commit、失败就发 Rollback。Commit 后消息才对消费者可见。</li><li><strong>回查兜底</strong>：如果 Broker 迟迟收不到二次确认，或者收到 Unknown，就主动回查生产者，由生产者查本地事务的最终状态再确认一次。</li></ul><p>一句话总结：<strong>它不保证「一定成功」，只保证「最终一致」</strong>——要么本地事务和消息都成功，要么都失败，中间的不确定状态靠回查收敛。</p>' },
+      { h: '展开：官方流程里的关键细节', html: '<p>官方 5.x 文档对生命周期的描述值得逐条记住：</p><ul><li><strong>半消息存在哪</strong>：不是普通存储，而是先存到「事务存储系统」，等第二阶段结果明确后再重新写入普通存储。这就是它对消费者不可见的原因——还没进正常的投递路径。</li><li><strong>Commit 与 Rollback 的差别</strong>：Commit 是把半消息重新写成一条正常消息并投递给消费者；Rollback 是回滚，这条消息永远不会被投递。</li><li><strong>什么时候触发回查</strong>：断网、生产者重启导致二次确认丢失，或者二次确认结果是 Unknown，服务端经过固定时间后会向生产者集群中任一实例发起回查。</li><li><strong>回查的时间参数</strong>（官方「参数约束和建议」页）：事务异常检查间隔默认 60 秒；半事务消息第一次回查时间默认取这个间隔，该参数最大不超过 1 小时；半事务消息最大超时时长默认 <strong>4 小时且不支持自定义修改</strong>，超过仍没有结果就强制回滚。</li></ul><p>这里要纠正一个流传很广的说法：网上很多题解写「回查 15 次后自动回滚」。那是旧版 4.x 客户端参数的口径，5.x 官方文档给的是「4 小时超时强制回滚」。答题时说官方口径更稳，最多补一句「早期版本有回查次数上限」。</p>' },
+      { h: '场景与取舍', html: '<p>和数据库的 2PC 比，它的取舍很鲜明：</p><ul><li><strong>不阻塞</strong>：2PC 在 prepare 阶段要锁资源等协调者；事务消息先落半消息，本地事务自己跑，没有全局锁。</li><li><strong>异步补偿</strong>：2PC 靠协调者同步推进，它靠回查异步收敛，所以是最终一致而不是强一致。</li><li><strong>业务侵入小</strong>：只需实现一个「查本地事务状态」的接口，不用引 XA。</li></ul><p>适合：本地事务成功后必须可靠触发下游，比如下单成功要扣库存、发券、加积分。<strong>不适合</strong>：要求强一致的资金转账（应该走 TCC 或分布式事务框架），或者下游必须立刻成功的场景（那还是同步调用）。</p><p>还有个常被拿来对比的方案是<strong>本地消息表</strong>：业务表和消息表在同一个库事务里写，再由定时任务扫表发送。它不依赖 MQ 的高级特性，任何 MQ 都能用，代价是多一张表 + 一个扫描任务 + 需要处理重复发送。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>半消息为什么消费者看不到？</strong>因为它被单独存进事务存储系统，没有进入正常的投递队列，消费组根本没订阅到它。</li><li><strong>生产者怎么知道本地事务的结果？</strong>回查时执行你实现的 checkLocalTransaction，去查业务表或本地事务表的状态。所以本地事务必须留下可查的痕迹，不能只存在于内存变量里。</li><li><strong>一直 Unknown 怎么办？</strong>到达半消息最大超时（4 小时）后强制回滚，同时应该配告警——大量回滚说明本地事务实现或依赖有问题。</li><li><strong>消费端还会重复吗？</strong>会。事务消息只保证「本地事务和消息发送」的一致性，投递语义仍是 at-least-once，消费端照样要幂等。</li><li><strong>和 Kafka 的事务有什么区别？</strong>Kafka 的事务主要服务「读-处理-写回 Kafka」的 exactly-once（EOS），写外部系统还得自己保证；RocketMQ 的事务消息面向「本地数据库事务 + 发消息」这个业务场景。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说事务消息保证「消息只被消费一次」。它只管发送侧一致性，消费侧仍是至少一次。</li><li>说回滚能撤销已经执行的下游操作。回滚只是不投递，已经消费掉的下游要自己补偿。</li><li>把「回查 15 次」当官方参数背，5.x 官方给的是 4 小时超时。</li><li>本地事务状态只存在内存里，回查时查不到——这是实际项目里最容易翻车的地方。</li><li>以为事务消息能替代对账。最终一致的系统里，对账永远是最后一道防线。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'RocketMQ 中文社区 - RocketMQ 的事务消息是如何实现的？', url: 'https://rocketmq-learning.com/faq/ons-user-question-history17504', note: '半消息、Op 消息、回查补偿的问答，确认这是 RocketMQ 面试的固定追问' },
+      { title: '消息队列中间件面试题 —— 从 Kafka 架构到消息可靠性的深度问答', url: 'https://xirain.github.io/techlearn/posts/message-queue-interview', note: '把「半消息 + 本地事务 + 回查」和 2PC 的对比列为标准答法' }
+    ],
+    refs: [
+      { title: 'Apache RocketMQ - 事务消息', url: 'https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage', supports: '半消息存事务存储系统且对消费者不可见；Commit 后重新写入普通存储；二次确认丢失或 Unknown 时服务端发起回查' },
+      { title: 'Apache RocketMQ - 参数约束和建议', url: 'https://rocketmq.apache.org/zh/docs/introduction/03limits', supports: '事务异常检查间隔默认 60 秒；第一次回查时间最大不超过 1 小时；半事务消息最大超时 4 小时且不支持自定义修改，超时强制回滚；消费重试默认 16 次' }
+    ]
+  },
+  {
+    id: 'mq-selection',
+    title: 'Kafka、RocketMQ、RabbitMQ 怎么选型？',
+    category: '消息队列',
+    date: '2026-12-02',
+    time: '12:50',
+    read: 6,
+    hot: true,
+    tags: ['Kafka', 'RocketMQ', 'RabbitMQ', '选型'],
+    summary: '按消息形态选，不按谁最快选：日志/埋点/流处理选 Kafka，交易类业务消息选 RocketMQ，复杂路由 + 多语言 + 中小规模选 RabbitMQ。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三句话定位：</p><ul><li><strong>Kafka</strong>：面向「日志/事件流」的分布式日志系统。顺序追加 + 分区，吞吐最高、可长期保留和重放，适合日志采集、埋点管道、流计算源头。</li><li><strong>RocketMQ</strong>：面向「业务消息」的中间件。事务消息、定时/延时消息、顺序消息、消费重试、死信队列都是原生能力，适合订单、支付这类交易链路。</li><li><strong>RabbitMQ</strong>：面向「灵活路由」的 AMQP 消息代理。Exchange 四种类型路由能力强、延迟低，适合任务分发、RPC 异步化、多语言协作的中小规模场景。</li></ul><p>答题时一定要补一句：<strong>选型不是选性能冠军，是选「主要需求能被原生能力覆盖、短板落在团队能治理的范围内」</strong>。</p>' },
+      { h: '展开：按维度拆开对比', html: '<p><strong>业务特性覆盖</strong>（这块最能拉开差距）：RocketMQ 官方文档的能力对比表里，Kafka 的 Transactional Message 标为 Not supported、Delayed Message 标为 Not supported、Dead Letter Queue 标为 Manual implementation、Ordering 标为 Partition-level only。要注意这张表是厂商口径：Kafka 从 0.11 起是有事务的（EOS），只是它面向「读-处理-写回 Kafka」，不是「本地数据库事务 + 发消息」那种业务事务消息。</p><p><strong>路由能力</strong>：RabbitMQ 官方把 Exchange 分四种——direct 按 routing key 精确匹配；fanout 广播给所有绑定的队列，忽略 routing key；topic 按模式匹配，<code>*</code> 匹配一个段、<code>#</code> 匹配零到多段；headers 按消息头匹配。这套模型能拼出很细的分发规则，Kafka 和 RocketMQ 都做不到这么灵活。</p><p><strong>消费模型</strong>：Kafka 是消费组 + 分区，组内一个分区只给一个消费者；RocketMQ 是消费组 + 队列，支持集群消费和广播消费；RabbitMQ 是队列 + 消费者，push 为主，靠 prefetch 控流。</p><p><strong>堆积能力</strong>：这是工程上很实际的一条。Kafka 的消息本质是顺序日志，堆积就是多占磁盘；RabbitMQ 的队列要维护大量消息状态，堆积后内存和性能压力明显更大，所以它更适合当「低延迟通道」而不是「大缓冲池」。</p>' },
+      { h: '场景与取舍', html: '<ul><li><strong>日志、埋点、CDC、流处理</strong>：Kafka。需要长期保留、按时间回放、接 Flink/Spark 生态。</li><li><strong>订单、支付、库存</strong>：RocketMQ。需要事务消息保证「本地事务 + 发消息」一致，需要延迟消息做超时关闭，需要顺序消息保证状态流转。</li><li><strong>任务分发、RPC 异步化、IoT 多协议</strong>：RabbitMQ。路由复杂、客户端语言多、单条消息不能丢但量不大。</li></ul><p>现实里常见混合架构：Kafka 做数据总线，RocketMQ 做交易链路，RabbitMQ 做内部任务调度。但要控制数量——每多一套中间件，就多一套监控、告警、扩容、容灾和值班手册。团队已有成熟集群时，「复用现有」往往比「选更优的」更划算。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>Kafka 能做业务消息吗？</strong>能，但延迟消息、业务事务消息、死信重试都要自己补，补出来的东西未必比直接用 RocketMQ 稳定。</li><li><strong>RocketMQ 和 Kafka 吞吐差多少？</strong>别给具体数字，压测环境和版本一变就过时。说设计差异更稳：Kafka 更极致地做顺序日志和批量，RocketMQ 在存储上多了 ConsumeQueue 索引，兼顾随机读和业务特性。</li><li><strong>为什么不用 Pulsar？</strong>存算分离、多租户是优势，但组件更多（Broker + BookKeeper）、运维复杂度最高，中小团队容易撑不住。</li><li><strong>能不能只用一个？</strong>可以，很多公司只用 Kafka 或只用 RocketMQ。选型的第一约束通常是「团队会不会运维」，而不是功能表。</li></ul>' },
+      { h: '易错点', html: '<ul><li>用「Kafka 最快」当唯一理由，完全不看业务要不要事务、延迟、顺序。</li><li>拿 RocketMQ 官方对比表里「Kafka 不支持事务」直接下结论，忽略 Kafka 有 EOS 事务但语义不同。</li><li>忽略团队运维能力。理论上更合适的产品，运维不匹配时实际表现更差。</li><li>同时引入三套 MQ 还不做统一监控，故障时排查成本翻倍。</li><li>只看吞吐数字，不看堆积能力和延迟特性。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '主流消息队列选型：Kafka、RocketMQ、RabbitMQ 的定位差异', url: 'https://bbs.huaweicloud.com/blogs/532264', note: '按业务负载给出选型路径，并强调运维成本与「按场景选而非按热度站队」' },
+      { title: '【消息队列】选型深度对比：Kafka vs RocketMQ vs RabbitMQ', url: 'https://tencentcloud.csdn.net/69eac87c0a2f6a37c5a5467e.html', note: '把选型决策树（吞吐优先/可靠性优先/功能灵活优先）列为高频答法' }
+    ],
+    refs: [
+      { title: 'Apache RocketMQ - Why Choose RocketMQ（Feature Comparison）', url: 'https://rocketmq.apache.org/docs/', supports: '官方能力对比表：Kafka 的事务消息/延迟消息/死信/顺序能力的标注口径（厂商视角）' },
+      { title: 'RabbitMQ - Exchanges', url: 'https://www.rabbitmq.com/docs/exchanges', supports: 'direct 精确匹配、fanout 广播忽略 routing key、topic 的 * 与 # 通配语义、headers 按消息头匹配' }
+    ]
+  },
+  {
+    id: 'mq-dlx-and-delay',
+    title: '死信队列和延迟消息怎么做？',
+    category: '消息队列',
+    date: '2026-12-02',
+    time: '12:45',
+    read: 6,
+    hot: false,
+    tags: ['RabbitMQ', '死信队列', '延迟消息', 'DLX'],
+    summary: '死信是消费不了的消息的兜底出口，RabbitMQ 用 DLX 接，触发条件官方列了四条。延迟消息三家不同：RocketMQ 原生、RabbitMQ 用 TTL+DLX 或 quorum delayed retry、Kafka 没有原生支持。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>死信队列</strong>：消息没法正常消费时的兜底出口。RabbitMQ 用死信交换机（DLX）实现，官方列了四个触发条件——被 reject/nack 且 requeue=false、消息 TTL 过期、队列超过长度上限被丢弃、quorum 队列的投递次数超过 delivery-limit。</p><p><strong>延迟消息</strong>：让消息在指定时间后才可被消费。三家实现不同：</p><ul><li>RocketMQ：原生定时消息，指定一个毫秒时间戳。</li><li>RabbitMQ：经典做法是 TTL + DLX 拼出来，官方现在推荐 quorum 队列的 delayed retry。</li><li>Kafka：没有原生延迟消息，要自己起定时任务或转存到延迟 Topic。</li></ul>' },
+      { h: '展开：两个机制的细节', html: '<p><strong>RabbitMQ 死信</strong>：DLX 本身就是一个普通 Exchange，可以配任意类型。配置方式是给队列设 <code>dead-letter-exchange</code> 和 <code>dead-letter-routing-key</code>——官方建议用 policy 而不是队列声明时的 <code>x-arguments</code>，因为 x-arguments 写死后改不了，得重建队列。</p><p>几个容易漏的官方细节：<strong>整个队列过期时，里面的消息不会被死信</strong>；死信本质是重新发布，默认不带 publisher confirm，所以集群环境下不保证安全，目标队列不可用时消息会丢；quorum 队列支持 at-least-once 的死信。还有，死信可以和 TTL 组成环来做延迟重试，但官方明确说 quorum 队列的 delayed retry 更推荐——不重写消息、不会丢、支持线性退避。</p><p><strong>延迟消息</strong>：RocketMQ 5.x 官方文档说定时时间是一个毫秒级 Unix 时间戳（不是时长），必须设在当前时间之后，超出定时时长范围则不生效、立即投递；定时时长最大值默认 24 小时且不支持自定义修改；精度默认 1000ms，即秒级。消息在到期前存在定时存储系统里，到点才写回普通存储。</p><p>RabbitMQ 用 TTL + DLX 做延迟有一个天然缺陷：过期消息虽然不会再被投递给消费者，但官方明确说「只有当过期消息到达队头时才会被真正丢弃」，死信也是在队头触发。所以如果一条 TTL 30 分钟的消息排在队头，后面 TTL 5 分钟的消息就得等它先出队，延迟精度直接失真。</p>' },
+      { h: '场景与取舍', html: '<ul><li><strong>订单 30 分钟未支付自动关闭</strong>：RocketMQ 用定时消息最直接；RabbitMQ 用延迟插件或 quorum 的 delayed retry；不建议用单队列 TTL+DLX 硬拼，队头阻塞会让「30 分钟」变成「至少 30 分钟，可能更久」。</li><li><strong>消费失败的兜底</strong>：进死信队列 + 告警 + 人工或定时补偿。注意死信队列只是「另一个队列」，没人消费它就一直堆着，不会自动重试。</li><li><strong>延迟重试</strong>：RabbitMQ quorum 队列原生支持，Kafka 通常靠「重试 Topic + 定时搬运」自己实现。</li></ul><p>取舍点：延迟消息的精度和规模是矛盾的。大量消息定在同一时刻会集中触发，官方也提示要避免「大量相同定时时刻的消息」。所以业务上要给延迟时间加随机抖动。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>死信队列会自动重试吗？</strong>不会。它只是一个接收队列，需要有人消费、或者配定时任务捞出来重投。</li><li><strong>死信会丢吗？</strong>会。官方说死信是重新发布，默认不开 publisher confirm，目标队列不可用时消息丢失。要可靠就用 quorum 队列。</li><li><strong>Kafka 怎么做延迟消息？</strong>常见做法是按延迟级别分多个 Topic，消费者拉取后判断是否到时间，没到就暂停分区或转存；也有用时间轮在应用层实现的。</li><li><strong>TTL+DLX 做延迟队列有什么坑？</strong>队头阻塞（短 TTL 排在长 TTL 后面）、消息堆积后过期判断不及时、每个延迟级别都要一套队列。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说死信队列会自动重试或自动补偿——它只是个普通队列。</li><li>用 TTL+DLX 做延迟队列，不考虑队头阻塞，压测时才发现延迟不准。</li><li>以为整个队列过期会把消息送进死信。官方明确不会。</li><li>用 <code>x-arguments</code> 硬编码死信配置，后续改配置必须删队列重建。</li><li>说 Kafka 原生支持延迟消息。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '消息队列中间件面试题 —— 从 Kafka 架构到消息可靠性的深度问答', url: 'https://xirain.github.io/techlearn/posts/message-queue-interview', note: '把死信触发条件、DLX 流程、TTL+DLX 做延迟队列列为 RabbitMQ 固定考点' },
+      { title: '【2026版】消息队列面试高频题：从基础到 Kafka、RocketMQ、RabbitMQ', url: 'http://mp.weixin.qq.com/s?__biz=MzcwMDMxODU5MQ==&mid=2247483679&idx=1&sn=05a4263a6c312c2da7823ad30d6c09e4', note: 'RabbitMQ 篇把 Exchange、死信、延迟作为收尾三问' }
+    ],
+    refs: [
+      { title: 'RabbitMQ - Dead Letter Exchanges', url: 'https://www.rabbitmq.com/docs/dlx', supports: '死信的四个触发条件；整个队列过期不会死信；policy 优于 x-arguments；死信是重新发布、默认无 publisher confirm、可能丢失；quorum 队列支持至少一次死信与 delayed retry' },
+      { title: 'RabbitMQ - Time-To-Live and Expiration', url: 'https://www.rabbitmq.com/docs/ttl', supports: '过期消息只有到达队头才会被真正丢弃，解释了 TTL+DLX 做延迟队列的队头阻塞问题' },
+      { title: 'Apache RocketMQ - 定时/延时消息', url: 'https://rocketmq.apache.org/zh/docs/featureBehavior/02delaymessage', supports: '定时时间用毫秒时间戳、必须晚于当前时间、最大 24 小时且不支持修改、精度 1000ms、超范围立即投递；避免大量同一时刻的定时消息' }
+    ]
   }
 ];
 
