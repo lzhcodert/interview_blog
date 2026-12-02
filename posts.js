@@ -4523,6 +4523,348 @@ window.INTERVIEW_POSTS = [
       { title: 'Microsoft Azure Architecture Center - Queue-Based Load Leveling pattern', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling', supports: '用队列作为生产者与消费者之间的缓冲，把间歇性的高负载摊平，避免下游被突发流量压垮' },
       { title: 'Martin Fowler - Microservices（去中心化数据管理与最终一致）', url: 'https://martinfowler.com/articles/microservices.html', supports: '微服务强调服务之间的无事务协调，明确接受一致性只到最终一致，问题通过补偿操作处理' }
     ]
+  },
+  {
+    id: 'tcp-vs-udp-quic',
+    title: 'TCP 和 UDP 怎么选？QUIC 为什么反而建立在 UDP 之上？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:55',
+    read: 7,
+    hot: true,
+    tags: ['TCP', 'UDP', 'QUIC', '协议选型'],
+    summary: 'TCP 买的是「可靠有序的字节流」，UDP 买的是「只做端口寻址、其余自己决定」。QUIC 选 UDP 不是因为它可靠，而是因为要把可靠性、拥塞控制和加密都搬到用户态自己做，绕开内核 TCP 的升级惰性和中间设备的僵化。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>一句话：</strong>要「送达、有序、不用自己写重传」选 TCP；要「延迟可控、能做自定义重传/多路复用」选 UDP。</p><p>QUIC 建在 UDP 上的三个理由：</p><ul><li><strong>可部署</strong>：UDP 只占端口和校验和，协议逻辑全在用户态，升级不用等操作系统内核或中间设备。</li><li><strong>能改结构</strong>：TCP 的「一条连接一个有序字节流」天生会把丢包放大成整条连接的等待，QUIC 在 UDP 上重做出「流级可靠 + 连接级拥塞控制」。</li><li><strong>加密内置</strong>：QUIC 直接把 TLS 1.3 做进传输层，首次握手 1-RTT、会话恢复 0-RTT。</li></ul><p>代价：重传、拥塞控制、路径 MTU 发现、防放大攻击这些活，全得自己实现并自己调优。</p>' },
+      { h: 'TCP 与 UDP 的差别，本质是「谁负责可靠性」', html: '<p>RFC 9293 给 TCP 的定义是「可靠的、有序的字节流服务」，它的可靠性由四件事组成：用序号发现丢包、用逐段校验和发现错误、用重传纠正、用流量控制和拥塞控制防止把对端和网络压垮。注意一个细节：<strong>TCP 的确认是累积的</strong>，ACK 序号 X 表示「X 之前的字节全收到了」，不是「这一个包收到了」。</p><p>UDP 在 RFC 768 里只做两件事：端口寻址和可选的校验和。它不建连、不重传、不排序、不管拥塞。所以「UDP 快」不是因为协议本身快，而是因为它<strong>少做了事情</strong>——把可靠性、拥塞控制这些成本转移给了应用层。</p><p>把这句话记住，后面的选型就都能推出来：<strong>TCP 是「可靠性打包价」，UDP 是「可靠性自选」</strong>。</p>' },
+      { h: 'QUIC 为什么反而建立在 UDP 上', html: '<p>按直觉，要可靠传输应该用 TCP 才对。QUIC 反着来，是因为 TCP 有三个改不动的地方：</p><ul><li><strong>改不动的位置</strong>：TCP 实现在内核里，一个新特性从草案到全量部署要跨很多年；大量中间设备（NAT、防火墙）还会按 TCP 的行为做假设，改动容易被误伤。放在 UDP 之上，协议就是应用层的一个库，服务端升级即可生效。</li><li><strong>改不动的结构</strong>：TCP 只有一条有序字节流，一个包丢了，后面所有数据都得等它重传。QUIC 在 UDP 上重建了「多条独立的流」，丢包只阻塞所属的那条流。</li><li><strong>分层握手</strong>：TCP 三次握手 + TLS 握手是两套状态机、两次往返。QUIC 把传输握手和 TLS 1.3 合并，首次连接 1-RTT，恢复连接 0-RTT。</li></ul><p>另外 QUIC 用 Connection ID 而不是四元组标识连接，所以手机从 Wi-Fi 切到 4G 时连接还能继续——这叫连接迁移，TCP 做不到。</p>' },
+      { h: '场景与取舍：什么时候必须用 UDP', html: '<p><strong>该用 UDP 的：</strong>实时音视频和游戏（丢一帧不如等一帧）、DNS 查询（一问一答、自己实现重试更便宜）、QUIC/HTTP3，以及需要自己做多路复用和拥塞控制的场景。</p><p><strong>该用 TCP 的：</strong>绝大多数业务接口、数据库连接、文件传输、消息队列——这些场景「少一个字节都是错的」，自己实现重传不划算。</p><p><strong>取舍的关键不是「哪个快」，而是「重传延迟你能不能接受」</strong>。TCP 的重传要等 RTO（初值 1 秒，超时后翻倍），对交互式业务是灾难；但如果你的业务本来就能容忍秒级延迟，TCP 白送的可靠性就是净赚。</p><p>还有一条现实约束：<strong>UDP 在公网上并不总是通</strong>。部分企业网络和运营商会对 UDP 限速甚至阻断，RFC 9114 明确要求客户端在 QUIC 建连失败时回退到基于 TCP 的 HTTP 版本。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「UDP 上做可靠传输，是不是等于重新实现一遍 TCP？」</strong>不是。TCP 的很多设计是为「通用」服务的妥协，比如单一字节流、内核固定实现。QUIC 只重做需要的部分（重传、拥塞控制、流控），并且可以按应用场景调参。</li><li><strong>「QUIC 是不是完全取代 TCP 了？」</strong>没有。HTTP/3 只是 HTTP 的一种映射，QUIC 本身还在演进（RFC 9000 是 2021 年的 1.0，多路径、ECN 等仍在推进），且大量内网服务仍在用 TCP。</li><li><strong>「DNS 为什么主用 UDP？」</strong>因为查询小、一问一答，建连成本占比太高。但响应超过 512 字节（或 EDNS0 协商的更大值）时会截断，客户端要改用 TCP 重查——这也是「UDP 不等于不可靠」的边界。</li><li><strong>「QUIC 的 0-RTT 有什么风险？」</strong>0-RTT 数据没有抗重放保证，攻击者可以重放。所以只应对幂等请求启用。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「UDP 不丢包」——UDP 完全不保证送达，丢包只是不告诉应用。</li><li>说「QUIC 是不可靠协议」——QUIC 提供流级的可靠有序交付，只是把它实现在 UDP 之上。</li><li>把「UDP 快」当成结论——快是因为省了建连、重传、拥塞控制的成本，不是因为协议更高效。</li><li>忽略中间设备：只测了机房内网就断定 QUIC 可用，公网上 UDP 可能被限速。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '面试鸭 · TCP 如何建立连接（同一题集里的传输层题目）', url: 'https://www.mianshiya.com/commentAll/1850815915596189697', note: '面经题集，仅用于确认「TCP/UDP 选型 + QUIC」是高频题，不作事实依据' },
+      { title: '金三银四软件开发面试必背：计算机网络高频 20 题', url: 'https://www.yeyulingfeng.com/a/525152.html', note: 'Q7「TCP 和 UDP 的区别」为固定问法，常见追问是应用场景' }
+    ],
+    refs: [
+      { title: 'RFC 9293 · Transmission Control Protocol (TCP)', url: 'https://www.rfc-editor.org/rfc/rfc9293.html', supports: 'TCP 是可靠有序字节流；可靠性 = 序号检测丢包 + 校验和检测错误 + 重传纠正；ACK 为累积确认' },
+      { title: 'RFC 9000 · QUIC: A UDP-Based Multiplexed and Secure Transport', url: 'https://www.rfc-editor.org/rfc/rfc9000.html', supports: 'QUIC 基于 UDP 提供流控、低延迟建连、连接迁移' },
+      { title: 'RFC 9114 · HTTP/3', url: 'https://www.rfc-editor.org/rfc/rfc9114.html', supports: 'QUIC 集成 TLS 1.3；UDP 被阻断时应回退 TCP 版 HTTP' }
+    ]
+  },
+  {
+    id: 'tcp-reliability',
+    title: 'TCP 靠什么保证可靠传输？超时重传的时间是怎么算的？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:50',
+    read: 8,
+    hot: true,
+    tags: ['TCP', '重传', 'RTO', '可靠传输'],
+    summary: '可靠性 = 序号 + 累积确认 + 校验和 + 重传（超时/快重传）+ 流量控制 + 拥塞控制。RTO 不是固定值，它由 SRTT 和 RTTVAR 动态算出，K=4、初值 1 秒、最小 1 秒，超时后翻倍。',
+    sections: [
+      { h: '30 秒速答', html: '<p>背这一串就够：<strong>编号、确认、校验、重传、限速</strong>。</p><ul><li><strong>编号</strong>：每个字节都有序号（32 位，回绕按模 2^32 计算），接收方据此发现空洞和重复。</li><li><strong>确认</strong>：累积 ACK，ACK=X 表示 X 之前全收到；重复 ACK 说明中间有洞。</li><li><strong>校验</strong>：逐段校验和（含伪首部，防误路由），TCP 校验和不可选。</li><li><strong>重传</strong>：超时（RTO 到点）或快重传（3 个重复 ACK）触发。</li><li><strong>限速</strong>：流量控制（接收方窗口）防压垮对端，拥塞控制（cwnd）防压垮网络。</li></ul>' },
+      { h: '重传的三种触发方式', html: '<p>面试里最容易漏的是「不止一种重传」：</p><ul><li><strong>超时重传</strong>：定时器到期还没收到 ACK。代价最大，因为要白等一个 RTO。</li><li><strong>快速重传</strong>：收到 3 个重复 ACK 就立刻重传，不等定时器。RFC 5681 的原文是「收到 3 个重复 ACK 后重传看起来丢失的段，而不必等重传定时器到期」。</li><li><strong>选择性确认（SACK）</strong>：接收方告诉发送方「我收到了哪些不连续区间」，发送方只补空洞。没有 SACK 时，累积 ACK 只能表达「前面缺了」，一次丢多个包要重传很多冤枉数据。</li></ul><p>现代内核还会用 RACK（基于时间的丢包检测）和 TLP（尾包探测）来减少「等 RTO」的情况，但面试答题时把前三种讲清楚就够了。</p>' },
+      { h: 'RTO 怎么算：不是拍脑袋的固定值', html: '<p>RFC 6298 给了一套明确的公式，值得背下来：</p><pre><code>首次测量前：RTO = 1 秒（旧版是 3 秒）\n首次测量 R：SRTT = R，RTTVAR = R/2\n后续测量 R\'：RTTVAR = (1-β)·RTTVAR + β·|SRTT - R\'|   （β = 1/4）\n              SRTT   = (1-α)·SRTT + α·R\'             （α = 1/8）\n每次重算：RTO = SRTT + max(G, K·RTTVAR)             （K = 4）</code></pre><ul><li><strong>最小值 1 秒</strong>（SHOULD，不足则向上取整），<strong>最大值至少 60 秒</strong>。</li><li><strong>超时后必须翻倍</strong>：RTO ← RTO×2，这就是「指数退避」。</li><li><strong>采样有讲究</strong>：Karn 算法要求不能用重传过的段取 RTT 样本，否则会把「重传后的确认」误当成「原包的 RTT」，导致 RTO 越算越小、越重传越乱。</li></ul><p>为什么 K 取 4？因为 RTO 要覆盖「RTT 的波动」，4 倍均值的偏差在工程上足够保守，又不至于等到天荒地老。代价也很明显：<strong>一次超时重传至少白等 1 秒</strong>，这是 TCP 在弱网下延迟抖动的根源。</p>' },
+      { h: '场景与取舍', html: '<p><strong>为什么要有最小 RTO？</strong>时钟精度有限，RTT 采样本身有噪声。如果 RTO 算到 10ms，网络稍微抖一下就误判丢包，触发不必要的重传，反而加剧拥塞。RFC 6298 明确说这是为了兼顾粗粒度时钟和避免虚假重传。</p><p><strong>为什么 Linux 的实测值比规范更激进？</strong>Linux 的最小 RTO 是 200ms 而不是 1 秒，因为它用了更高精度的时钟。规范给的是 SHOULD，实现可以更保守，但不能更激进。</p><p><strong>重传不是无限的。</strong>Linux 的 <code>tcp_retries2</code> 默认 15 次，按退避算下来要十几分钟才放弃。所以「TCP 会一直重试到成功」是错的——它最终会返回 ETIMEDOUT 给应用。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「ACK 丢了怎么办？」</strong>发送方会重传数据，接收方收到重复数据后按序号丢弃并再发一次 ACK。所以「ACK 丢失」不会导致数据错乱，只会浪费带宽。</li><li><strong>「接收方收到乱序包怎么办？」</strong>先缓存，同时立刻发重复 ACK 提示发送方有洞；空洞补上后，累积 ACK 一次推进。</li><li><strong>「TCP 保证的是不丢还是不丢不乱？」</strong>保证「要么按序完整送达，要么连接报错」，不保证「每个包都送达」——中间可能重传很多次。</li><li><strong>「为什么有了拥塞控制还要流量控制？」</strong>流量控制保护接收方（别把我缓冲区撑爆），拥塞控制保护网络（别把链路压垮）。两者取最小值生效。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 ACK 说成「逐包确认」——TCP 是累积确认，一个 ACK 可能确认了很多字节。</li><li>把 RTO 说成固定值（如「超时 3 秒重传」）——RTO 是动态计算 + 指数退避。</li><li>答「重传次数无限」——有上限，超限后连接报错。</li><li>漏掉 SACK：只讲累积 ACK，解释不了「为什么现代 TCP 一次丢多个包也能高效恢复」。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '金三银四软件开发面试必背：计算机网络高频 20 题', url: 'https://www.yeyulingfeng.com/a/525152.html', note: 'Q10「TCP 如何保证可靠传输」直接对应本题，答案框架为序号/确认/重传/流控/拥塞控制' },
+      { title: '面试鸭 · 描述 TCP 三次握手和四次挥手的过程及其原理', url: 'https://www.mianshiya.com/commentAll/1811361110423543810', note: '同一题集把「可靠传输机制」作为追问，含超时重传与快重传' }
+    ],
+    refs: [
+      { title: 'RFC 9293 · TCP（可靠性与累积确认）', url: 'https://www.rfc-editor.org/rfc/rfc9293.html', supports: '每字节有序号；ACK 为累积确认；校验和不可选且含伪首部' },
+      { title: 'RFC 6298 · Computing TCP\'s Retransmission Timer', url: 'https://www.rfc-editor.org/rfc/rfc6298.html', supports: 'RTO 公式、K=4、初值 1 秒、最小 1 秒、最大≥60 秒、超时翻倍、Karn 算法' },
+      { title: 'RFC 5681 · TCP Congestion Control（快重传）', url: 'https://www.rfc-editor.org/rfc/rfc5681.html', supports: '3 个重复 ACK 触发快速重传，不必等定时器' }
+    ]
+  },
+  {
+    id: 'tcp-flow-control',
+    title: 'TCP 的滑动窗口和流量控制是怎么回事？零窗口了怎么办？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:45',
+    read: 7,
+    hot: true,
+    tags: ['TCP', '滑动窗口', '流量控制', '零窗口'],
+    summary: '接收方用窗口字段通告「我还能收多少字节」，发送方实际能发的是 min(拥塞窗口, 接收窗口)。窗口字段只有 16 位，靠窗口扩大选项最多放大 2^14 倍到 1GB。窗口为 0 时发送方发探测包，等接收方通告新窗口再恢复。',
+    sections: [
+      { h: '30 秒速答', html: '<ul><li><strong>接收窗口 rwnd</strong>：接收方在 TCP 头里通告的「还能收多少字节」，是流量控制的依据。</li><li><strong>发送窗口</strong>：实际能发多少 = min(cwnd, rwnd)。cwnd 管网络拥塞，rwnd 管对端缓冲区。</li><li><strong>滑动</strong>：收到 ACK 后窗口左边界右移，新数据进入可发区间。</li><li><strong>零窗口</strong>：接收方缓冲区满，通告 0；发送方启动零窗口探测（发 1 字节），收到窗口更新后再继续。</li><li><strong>扩大因子</strong>：16 位窗口最大 65535 字节，用窗口扩大选项（shift ≤ 14）可到 2^30。</li></ul>' },
+      { h: '窗口为什么需要「滑动」', html: '<p>如果每发一个包就停下来等 ACK，吞吐量会被 RTT 锁死：带宽 = 窗口 / RTT。想让 100ms RTT 的链路跑满 1Gbps，窗口得有约 12.5MB。所以 TCP 用「窗口」而不是「停等」——允许一批数据同时在途，收到 ACK 就往前滑。</p><p>发送窗口内分四段：已发已确认、已发未确认、可发未发、不可发。收到 ACK 后，第一段并入历史，窗口右移，第三段变大。这就是「滑动窗口」这个名字的来源。</p><p>关键点：<strong>窗口的单位是字节，不是报文个数</strong>。面试时说「窗口是 10 个包」是不准确的。</p>' },
+      { h: '16 位不够用：窗口扩大选项', html: '<p>TCP 头的窗口字段只有 16 位，最大 65535 字节。在长肥管道（高带宽 × 高延迟）上，这个值远远不够，于是 RFC 7323 定义了窗口扩大选项：双方在 SYN 里各自带上 shift 值，之后通告的窗口要左移这么多位。</p><ul><li>shift 上限是 <strong>14</strong>，所以最大窗口是 2^30 字节（约 1GB）。</li><li>选项<strong>只在 SYN/SYN-ACK 里协商</strong>，连接建立后不能再改。</li><li>它只是「提议」，必须双方都发才生效。</li></ul><p>这也解释了一个常见现象：抓包看到的窗口值是「缩小后的」，真实窗口要乘回 2^shift。</p>' },
+      { h: '零窗口与糊涂窗口综合征', html: '<p><strong>零窗口</strong>：接收方缓冲区满了，通告 window=0。发送方不能干等——万一窗口更新包丢了就死锁，所以它会周期性发<strong>零窗口探测</strong>（一个字节或一个空段），逼接收方回一个带当前窗口的 ACK。</p><p><strong>糊涂窗口综合征（SWS）</strong>：接收方只要腾出一点空间就通告一个很小的窗口，发送方就立刻发一个很小的包，结果链路上全是几十字节的小包，头部开销占大头。RFC 1122 的解法是两侧都设阈值：接收方攒够一定空间（如 min(MSS, 缓冲区一半)）才通告；发送方用 Nagle 算法把小数据攒起来再发。</p><p>Nagle 的代价是<strong>增加延迟</strong>，所以对时延敏感的交互（如游戏、RPC）会设 <code>TCP_NODELAY</code> 关掉它。</p>' },
+      { h: '场景与取舍', html: '<p><strong>窗口开大是好事吗？</strong>不完全是。窗口越大，在途数据越多，越容易把中间路由器的缓冲区填满，造成 bufferbloat（延迟飙升）。所以要有拥塞控制来约束 cwnd，窗口只是「上限」而不是「目标」。</p><p><strong>什么时候会看到「窗口很小但吞吐上不去」？</strong>典型是接收端应用读取太慢（比如日志消费跟不上），内核缓冲区被填满，窗口通告为 0。这时候调大 <code>SO_RCVBUF</code> 只能缓解，根因在消费速度。</p><p><strong>为什么内网传输调大窗口有效？</strong>内网 RTT 小、丢包少，瓶颈常常就是窗口本身；跨公网则先受丢包和拥塞控制约束。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「rwnd 和 cwnd 有什么区别？」</strong>rwnd 是接收方通告的（我还能收多少），cwnd 是发送方自己维护的（网络还能承受多少）。实际发送量取两者最小值。</li><li><strong>「窗口扩大选项能不能连接中途开启？」</strong>不能，只能在 SYN 阶段协商；中途改会导致双方对窗口的理解不一致。</li><li><strong>「零窗口探测发什么？」</strong>通常是一个字节的已发送数据或纯 ACK 探测，目的不是传数据，是要一个带窗口值的响应。</li><li><strong>「Nagle 和延迟 ACK 一起用会怎样？」</strong>经典的 40ms 延迟问题：双方都在等对方，交互式小包会明显变慢，解决办法是关 Nagle 或关延迟 ACK。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把窗口当成「包的个数」，实际是字节数。</li><li>说「窗口越大越好」，忽略 bufferbloat 和拥塞控制的约束。</li><li>把流量控制和拥塞控制混为一谈：一个保护接收方，一个保护网络。</li><li>忘了窗口扩大选项只在握手阶段协商，抓包时直接用原始值算吞吐。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '金三银四软件开发面试必背：计算机网络高频 20 题', url: 'https://www.yeyulingfeng.com/a/525152.html', note: 'Q10 把「流量控制：滑动窗口机制」列为可靠传输的组成部分，常被单独追问' },
+      { title: '面试鸭 · TCP 如何建立连接（同题集的传输层追问）', url: 'https://www.mianshiya.com/commentAll/1850815915596189697', note: '确认「窗口/流控」属于传输层高频追问方向' }
+    ],
+    refs: [
+      { title: 'RFC 9293 · TCP（窗口字段与零窗口）', url: 'https://www.rfc-editor.org/rfc/rfc9293.html', supports: '窗口字段含义；接收窗口为 0 时除 ACK 外不接受数据' },
+      { title: 'RFC 7323 · TCP Extensions for High Performance', url: 'https://www.rfc-editor.org/rfc/rfc7323.html', supports: '窗口扩大选项 shift 上限 14，最大窗口 2^30；只在 SYN 协商' },
+      { title: 'RFC 1122 · Requirements for Internet Hosts（SWS 与 Nagle）', url: 'https://www.rfc-editor.org/rfc/rfc1122.html', supports: '糊涂窗口综合征的成因；Nagle 算法用于抑制小包' }
+    ]
+  },
+  {
+    id: 'tcp-congestion-control',
+    title: 'TCP 拥塞控制的四个阶段是什么？CUBIC 和 BBR 差在哪？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:40',
+    read: 9,
+    hot: true,
+    tags: ['TCP', '拥塞控制', 'CUBIC', 'BBR'],
+    summary: '慢启动、拥塞避免、快重传、快恢复是教学归纳，规范里只有前三类机制。核心变量是 cwnd 和 ssthresh。CUBIC 仍把丢包当拥塞信号但用三次函数增长且与 RTT 无关；BBR 直接给链路建模（带宽 × 最小 RTT），不把丢包当主要信号。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>四个阶段：</strong></p><ul><li><strong>慢启动</strong>：cwnd 从初始窗口开始，每收到 ACK 就涨，约每个 RTT 翻倍（指数）。名字骗人，它一点都不慢。</li><li><strong>拥塞避免</strong>：cwnd 超过 ssthresh 后改为线性增长，约每 RTT 加 1 个 MSS。</li><li><strong>快重传</strong>：收到 3 个重复 ACK 立刻重传，不等超时。</li><li><strong>快恢复</strong>：重传后不回到 1，而是把 cwnd 降到 ssthresh 附近继续传。</li></ul><p><strong>超时 vs 快重传的区别：</strong>超时说明网络已经很糟，cwnd 直接砍到 1 个 MSS、ssthresh 减半，重新慢启动；快重传说明只是个别丢包，cwnd 减半后直接进拥塞避免。</p>' },
+      { h: '规范里到底怎么写的', html: '<p>「四个阶段」是教材归纳，RFC 5681 的原文只有三块：slow start、congestion avoidance、fast retransmit/fast recovery。答题时点一句「这是教学归纳」会显得可信。</p><p>关键规则（RFC 5681）：</p><ul><li>cwnd &lt; ssthresh 用慢启动，cwnd &gt; ssthresh 用拥塞避免，相等时二者皆可。</li><li>慢启动阶段每个确认新数据的 ACK 让 cwnd 增加不超过一个 SMSS。</li><li>拥塞避免阶段每个 RTT 增加不超过一个 SMSS（常用公式 cwnd += SMSS·SMSS/cwnd）。</li><li>超时丢包：ssthresh = max(FlightSize/2, 2·SMSS)，cwnd 设为 1 个 MSS（loss window）。</li><li>快重传：3 个重复 ACK → ssthresh 减半，cwnd = ssthresh + 3·SMSS（把已经离开网络的 3 个包「补」回来），收到新 ACK 后 cwnd = ssthresh。</li></ul><p><strong>初始窗口有个坑</strong>：RFC 5681 写的是 2/3/4 个 MSS，但它已被 RFC 6928 更新为 <code>min(10·MSS, max(2·MSS, 14600))</code>。现在答「初始 1 个 MSS」或「2~4 个」都过时了。</p>' },
+      { h: 'CUBIC：还是丢包驱动，但换了增长曲线', html: '<p>CUBIC 是 RFC 9438，Linux、Windows、Apple 的默认算法。它解决的问题是：Reno 的线性增长在高带宽长距离链路上太慢，且吞吐严重依赖 RTT。</p><p>窗口增长函数：</p><pre><code>W(t) = C·(t - K)^3 + Wmax\nC = 0.4（默认），β = 0.7（乘法递减因子，Reno 是 0.5）</code></pre><ul><li><strong>凹区</strong>（cwnd &lt; Wmax）：快速逼近上次丢包时的窗口，不激进。</li><li><strong>凸区</strong>（cwnd ≥ Wmax）：缓慢试探新上限，避免一下子把网络打爆。</li><li><strong>RTT 无关</strong>：稳态下不同 RTT 的流拥塞窗口接近，吞吐比与 RTT 比成线性反比，比 Reno 公平。</li></ul><p>但它仍然<strong>把丢包当作拥塞信号</strong>：丢包就乘 0.7。这在随机丢包的无线链路上会误判——链路没拥塞，只是信号差。</p>' },
+      { h: 'BBR：不猜「丢包=拥塞」，直接建模', html: '<p>BBR 的思路完全不同：它持续测量<strong>瓶颈带宽</strong>（BtlBw）和<strong>最小往返时延</strong>（RTprop），两者相乘得到 BDP，然后按「发送速率 ≈ 瓶颈带宽、在途数据 ≈ BDP」来控速。控制参数有三个：pacing_rate、send_quantum、cwnd。</p><p>和 CUBIC 的关键差异：</p><ul><li><strong>丢包不是主信号</strong>。BBRv3 草案把丢包当作「队列压力」的边界，容忍阈值是每 RTT 2%，而不是「一丢包就砍 30%」。</li><li><strong>浅缓冲/随机丢包链路吞吐明显更高</strong>；<strong>深缓冲链路排队延迟明显更低</strong>（避免 bufferbloat）。</li><li>它需要<strong> pacing</strong>（按速率均匀发包），否则突发会把队列打满。</li></ul><p>注意分寸：BBR 目前仍是 IETF 的 Internet-Draft（目标 Experimental），不是 RFC。说「BBR 是标准」是不准确的。</p>' },
+      { h: '场景与取舍', html: '<p><strong>什么时候 CUBIC 更合适？</strong>链路质量好、丢包基本等于拥塞的数据中心内部；生态成熟、和现有流公平共存的经验多。</p><p><strong>什么时候 BBR 更合适？</strong>跨国长肥链路、有一定随机丢包的移动网络、需要低排队的场景。但 BBR 的公平性有争议：和 CUBIC 共存时可能抢占更多带宽，v1 还有「ProbeRTT 期间吞吐掉坑」的问题，v2/v3 在改。</p><p><strong>工程上怎么切？</strong>Linux 用 <code>net.ipv4.tcp_congestion_control</code> 切，但要确认内核模块已加载（bbr 需要 tcp_bbr 模块），且切换是「新连接生效」。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「慢启动为什么叫慢？」</strong>历史命名。它是「从一个窗口开始慢慢试探」，但增长是指数的，实际很快。</li><li><strong>「快恢复为什么要 +3 个 MSS？」</strong>因为收到 3 个重复 ACK 说明有 3 个包已经离开网络到了接收方缓冲区，把 cwnd 虚增 3 个段，才不至于让发送停滞。</li><li><strong>「cwnd 和 rwnd 谁说了算？」</strong>取小值。cwnd 是发送方对网络的估计，rwnd 是接收方的真实容量。</li><li><strong>「为什么高丢包链路吞吐上不去？」</strong>Mathis 公式：吞吐 ≈ MSS/RTT × 1/√p，丢包率 p 越高吞吐越低。BBR 的卖点就是绕开这个关系。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把「四个阶段」说成 RFC 里的正式分类——规范里是三类机制。</li><li>说初始窗口是 1 个 MSS——RFC 6928 已改为最多 10 个。</li><li>说「丢包就是拥塞」——这只对 Reno/CUBIC 成立，BBR 不这么认为。</li><li>说 BBR 已经是标准/RFC——它还是草案。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '金三银四软件开发面试必背：计算机网络高频 20 题', url: 'https://www.yeyulingfeng.com/a/525152.html', note: 'Q10 明确列出「拥塞控制：慢启动、拥塞避免、快重传、快恢复」为必答点' },
+      { title: '面试鸭 · TCP 如何建立连接（同题集传输层追问）', url: 'https://www.mianshiya.com/commentAll/1850815915596189697', note: '确认拥塞控制是该题集里的常见追问方向' }
+    ],
+    refs: [
+      { title: 'RFC 5681 · TCP Congestion Control', url: 'https://www.rfc-editor.org/rfc/rfc5681.html', supports: '慢启动/拥塞避免规则、ssthresh 公式、3 个重复 ACK 触发快重传、快恢复六步' },
+      { title: 'RFC 6928 · Increasing TCP\'s Initial Window', url: 'https://www.rfc-editor.org/rfc/rfc6928.html', supports: '初始窗口提高到 10 个 MSS（上限 14600 字节）' },
+      { title: 'RFC 9438 · CUBIC', url: 'https://www.rfc-editor.org/rfc/rfc9438.html', supports: 'W(t)=C(t-K)^3+Wmax、C=0.4、β=0.7、RTT 无关性、Linux/Windows/Apple 默认' },
+      { title: 'IETF draft-ietf-ccwg-bbr · BBR Congestion Control', url: 'https://datatracker.ietf.org/doc/draft-ietf-ccwg-bbr/', supports: '基于模型的拥塞控制、BDP 建模、丢包容忍阈值 2%、仍为 Internet-Draft' }
+    ]
+  },
+  {
+    id: 'time-wait-ops',
+    title: 'TIME_WAIT 太多怎么排查和处理？为什么不能随便开 tcp_tw_reuse？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:35',
+    read: 8,
+    hot: true,
+    tags: ['TCP', 'TIME_WAIT', '运维排障', '端口耗尽'],
+    summary: 'TIME_WAIT 是主动关闭方的正常状态，不是泄漏。规范要求等 2MSL（MSL 取 2 分钟），Linux 实际固定 60 秒。真正要治的是「短连接 + 服务端主动关闭」这个设计，调参只能缓解端口耗尽。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>先定性：</strong>TIME_WAIT 只出现在<strong>主动关闭</strong>的一方，作用是「确保最后一个 ACK 能到达对端」+「让旧连接的延迟报文在网络里消失」。它是保护机制，不是 bug。</p><p><strong>什么时候才需要处理：</strong>当这台机器是「主动发起大量短连接」的角色（网关、爬虫、压测机、反向代理回源），本地端口被占满，报 <code>Cannot assign requested address</code>。</p><p><strong>处理顺序（重要）：</strong></p><ol><li>先改设计：用长连接/连接池，或让客户端先关（谁先关谁进 TIME_WAIT）。</li><li>再扩供给：调大 <code>net.ipv4.ip_local_port_range</code>，必要时加源 IP。</li><li>最后才考虑复用：<code>tcp_tw_reuse</code> 且确认时间戳开启。</li></ol><p><strong>绝对不要：</strong>开 <code>tcp_tw_recycle</code>（已被移除）、调小 <code>tcp_max_tw_buckets</code> 硬砍。</p>' },
+      { h: '为什么必须有 TIME_WAIT', html: '<p>RFC 9293 对 TIME-WAIT 的定义写得很清楚：等待足够时间，<strong>确保对端收到了终止请求的确认</strong>，同时<strong>避免新连接被旧连接的延迟报文干扰</strong>。</p><p>两个作用对应两个故障：</p><ul><li><strong>最后一个 ACK 丢了</strong>：对端会重传 FIN。如果主动方已经 CLOSED，收到 FIN 只能回 RST，对端会认为「连接异常终止」而不是「正常关闭」。留在 TIME_WAIT 才能重发 ACK。</li><li><strong>旧报文串到新连接</strong>：同一个四元组（源 IP、源端口、目的 IP、目的端口）被复用后，网络里滞留的旧数据可能被新连接当成合法数据收下。等 2MSL 让它们过期。</li></ul><p>规范里 MSL 取 2 分钟（RFC 9293 明确说这是工程选择），所以 2MSL 是 4 分钟。<strong>但 Linux 的 TIME_WAIT 是固定 60 秒</strong>——内核里 <code>TCP_TIMEWAIT_LEN</code> 定义为 <code>60*HZ</code>，注释写着「约 60 秒」，它不跟随 2MSL 的规范值。面试时能说出这个差异，比背「2MSL=4 分钟」更像真做过线上。</p>' },
+      { h: '怎么确认是 TIME_WAIT 而不是别的', html: '<p>先分清状态，别一上来就调参：</p><ul><li><code>ss -s</code> 看总览，<code>ss -tan state time-wait | wc -l</code> 数数量。</li><li><code>ss -tan state time-wait sport = :8080</code> 看是哪个本地端口在堆积。</li><li>看方向：<code>ss -tan state time-wait | awk</code> 统计对端端口，如果集中在同一个下游端口，说明是「本机主动关闭下游连接」。</li></ul><p>典型的两类现场：</p><ul><li><strong>端口耗尽</strong>：<code>Cannot assign requested address</code>，本地端口用完了（默认范围约 3 万个，扣掉保留端口）。这时候连接根本建不起来，不是慢，是失败。</li><li><strong>只是数量多</strong>：几万个 TIME_WAIT 但业务正常。这种情况多数不用管，内核有哈希表管理，成本很低。</li></ul><p>关键判断：<strong>TIME_WAIT 不占 CPU、不占文件句柄之外的重资源，它占的是「四元组」这个稀缺资源</strong>。所以问题永远出在「主动关闭 + 短连接 + 单一目标」三件事同时成立时。</p>' },
+      { h: '三个参数各自的真实语义', html: '<p><strong>1. tcp_tw_reuse（能开，但要知道边界）</strong></p><p>内核文档的定义是「在协议上安全时，允许复用 TIME_WAIT 的套接字建新连接」，取值 0 关闭 / 1 全局 / 2 仅 loopback，<strong>当前文档给的默认值是 2</strong>（老内核是 0）。它只作用于<strong>出站连接</strong>，且「安全」的判定依赖时间戳（PAWS）——所以时间戳关掉时基本用不上。还有 <code>tcp_tw_reuse_delay</code>（默认 1000ms）控制最短复用延迟。</p><p><strong>风险</strong>：如果对端时间戳不单调（NAT 后面的一堆设备共用一个 IP），PAWS 判断会失效，可能出现「新连接收到旧连接的包」。这就是为什么文档写「未经专家建议不要改」。</p><p><strong>2. tcp_tw_recycle（不要开，已经没了）</strong></p><p>它做的是「快速回收」，man7 标注其存在范围是 Linux 2.4 到 4.11，<strong>4.12 之后已从内核移除</strong>。原因正是它对 NAT 场景不友好：它按「同一个源 IP 的时间戳必须递增」来判断，NAT 后面多台设备的时间戳是乱的，于是大量丢包。今天还在网上教人开这个的帖子，都是十年前的。</p><p><strong>3. tcp_max_tw_buckets（别用来治标）</strong></p><p>文档说它「只是为了防止简单的 DoS 攻击」，超过上限时套接字会被直接关闭并打警告。也就是说，你把它调小，等于让内核帮你提前销毁 TIME_WAIT——协议保护就没了，可能引发 RST 和脏数据。</p><p>另外，<strong>服务端重启时 bind 失败</strong>用的是 <code>SO_REUSEADDR</code>，它允许绑定「只剩 TIME_WAIT」的地址，和 <code>tcp_tw_reuse</code> 不是一回事，别混。</p>' },
+      { h: '场景与取舍', html: '<p><strong>反向代理/网关回源</strong>是最典型的场景：客户端连你、你连后端，你是主动关闭方，TIME_WAIT 全堆在你身上。做法是开启到后端的<strong>连接池 + HTTP keep-alive</strong>，把「每请求一条连接」变成「一条连接多请求」，TIME_WAIT 数量直接降几个数量级。</p><p><strong>短连接 API 调用</strong>（比如每次请求都 new 一个 HttpClient）：改成连接池，或者把 <code>Connection: close</code> 换成复用。</p><p><strong>真的必须短连接</strong>（如某些老协议、需要严格隔离）：扩端口范围 + 多绑几个源 IP + 开 reuse（确认时间戳开启、对端不在 NAT 后）。</p><p><strong>服务端要不要主动关？</strong>一般让客户端先关，服务端配 <code>keepalive_timeout</code> 比客户端稍长，避免服务端成为 TIME_WAIT 的承担者。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「TIME_WAIT 会持续多久？」</strong>规范是 2MSL（MSL 建议 2 分钟），Linux 实现固定 60 秒。不要说「固定 4 分钟」。</li><li><strong>「能不能直接把 TIME_WAIT 时间调短？」</strong>没有这个开关。<code>tcp_fin_timeout</code> 管的是 FIN_WAIT_2，不是 TIME_WAIT，调它没用还可能引入半开连接。</li><li><strong>「大量 CLOSE_WAIT 是什么问题？」</strong>完全不同：CLOSE_WAIT 是被动关闭方没有调用 close，通常是应用代码漏了关闭连接（连接泄漏），要去查代码而不是调内核参数。</li><li><strong>「为什么客户端侧更容易端口耗尽？」</strong>因为客户端用「临时端口」标识连接，范围只有几万；服务端用固定端口 + 四元组区分，不受这个限制。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 TIME_WAIT 当故障：数量多但业务正常时不用处理。</li><li>用 <code>tcp_tw_recycle</code>：已被移除，且历史上有 NAT 丢包事故。</li><li>调 <code>tcp_fin_timeout</code> 治 TIME_WAIT：治错了对象。</li><li>把 CLOSE_WAIT 和 TIME_WAIT 混着讲：一个是泄漏，一个是正常回收。</li><li>说「TIME_WAIT 是 2MSL=4 分钟」：Linux 实际是 60 秒。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '金三银四软件开发面试必背：计算机网络高频 20 题', url: 'https://www.yeyulingfeng.com/a/525152.html', note: 'Q11「什么是 TIME_WAIT 状态？为什么要等 2MSL」为固定问法' },
+      { title: '面试鸭 · 描述 TCP 三次握手和四次挥手的过程及其原理', url: 'https://www.mianshiya.com/commentAll/1811361110423543810', note: '题集把 TIME_WAIT 作为挥手题的必追问，常见延伸是「服务器大量 TIME_WAIT 怎么办」' }
+    ],
+    refs: [
+      { title: 'RFC 9293 · TCP（TIME-WAIT 定义与 MSL）', url: 'https://www.rfc-editor.org/rfc/rfc9293.html', supports: 'TIME-WAIT 的两个作用；MSL 取 2 分钟为工程选择；超时 2MSL 后删除 TCB' },
+      { title: 'Linux 内核源码 include/net/tcp.h（TCP_TIMEWAIT_LEN）', url: 'https://raw.githubusercontent.com/torvalds/linux/master/include/net/tcp.h', supports: 'TCP_TIMEWAIT_LEN = 60*HZ，注释「about 60 seconds」' },
+      { title: 'Linux 内核文档 · ip-sysctl（tcp_tw_reuse / tcp_max_tw_buckets）', url: 'https://docs.kernel.org/networking/ip-sysctl.html', supports: 'tcp_tw_reuse 取值 0/1/2 与默认值 2；tcp_max_tw_buckets 超限直接关闭套接字' },
+      { title: 'man7 · tcp(7)（tcp_tw_recycle 存续版本、tcp_fin_timeout 语义）', url: 'https://man7.org/linux/man-pages/man7/tcp.7.html', supports: 'tcp_tw_recycle 存在于 Linux 2.4–4.11；tcp_fin_timeout 默认 60 秒、管的是 FIN_WAIT_2' }
+    ]
+  },
+  {
+    id: 'http-1-2-3',
+    title: 'HTTP/1.1、HTTP/2、HTTP/3 各解决了什么问题？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:30',
+    read: 8,
+    hot: true,
+    tags: ['HTTP', 'HTTP/2', 'HTTP/3', 'QUIC', '队头阻塞'],
+    summary: 'HTTP/1.1 是文本 + 一条连接一次一个响应；HTTP/2 用二进制分帧把多个流塞进一条 TCP 连接，解决了应用层队头阻塞；HTTP/3 把传输层换成 QUIC，才解决 TCP 层的队头阻塞。两刀要分开讲。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>一句话主线：每一代都在解决「等待」。</strong></p><ul><li><strong>HTTP/1.1</strong>：文本协议，默认持久连接，但一条连接上请求要排队（管道化有队头阻塞，实践中基本废弃）。浏览器靠「同域 6 条连接」硬扛并发。</li><li><strong>HTTP/2</strong>：二进制分帧 + 流（Stream）+ 一条连接多路复用 + HPACK 头压缩。解决的是 <strong>HTTP 层</strong>队头阻塞。</li><li><strong>HTTP/3</strong>：把 TCP 换成 QUIC（基于 UDP），TLS 1.3 内置，流级可靠 + QPACK。解决的是 <strong>TCP 层</strong>队头阻塞。</li></ul><p>关键分界：<strong>HTTP/2 的队头阻塞没消失，只是从应用层下沉到了传输层。</strong></p>' },
+      { h: 'HTTP/1.1：问题不在语法，在排队', html: '<p>HTTP/1.1 的报文是纯文本，人类可读，但解析要处理各种空白和容错，RFC 9114 直接点出这带来「解析复杂度和对变体行为的过度容忍」。</p><p>更致命的是并发模型：一条连接上，响应必须按请求顺序返回。于是有两条路：</p><ul><li><strong>开多条连接</strong>：浏览器对同域通常开 6 条左右。代价是每条连接都要独立做三次握手和拥塞控制，而 TCP 的拥塞控制不跨连接共享，等于每个连接都要重新「试探网络」。</li><li><strong>管道化（pipelining）</strong>：一次发多个请求，但响应仍要按序返回，前一个慢就全堵。加上中间设备兼容性差，实际上没推广开。</li></ul><p>所以 HTTP/1.1 时代的优化手段都很「土」：域名分片、雪碧图、内联资源、资源合并——本质都是在绕开「一条连接一次一个响应」。</p>' },
+      { h: 'HTTP/2：一条连接，多条流', html: '<p>RFC 9113 的摘要说得很直白：HTTP/2 通过<strong>字段压缩</strong>和<strong>在同一连接上并发多个交换</strong>来提升效率、降低延迟。</p><ul><li><strong>二进制分帧</strong>：报文拆成带 Stream ID 的帧，多个流的帧交错发送，接收端按 ID 重组。</li><li><strong>多路复用</strong>：一条 TCP 连接承载所有请求，不再需要 6 条连接和域名分片。</li><li><strong>HPACK</strong>：静态表 + 动态表 + Huffman 编码，重复的头（Cookie、User-Agent）只传索引。</li><li><strong>流控</strong>：连接级和流级都有 WINDOW_UPDATE，防止某条流把连接吃干。</li><li><strong>优先级</strong>：RFC 9113 已经<strong>弃用了</strong>原来的优先级树信令（改用 RFC 9218 的优先级头），这点很多资料还在讲旧的。</li></ul><p>但它有一个绕不过去的残留：<strong>TCP 不知道有「流」这回事</strong>。一个包丢了，内核要等它重传完成才把后续数据交给应用层，所有流一起等。</p>' },
+      { h: 'HTTP/3：换掉传输层才治本', html: '<p>RFC 9114 把这件事写成了标准原文，值得直接引：</p><blockquote><p>「因为 HTTP/2 多路复用的并行性对 TCP 的丢包恢复机制不可见，一个丢失或重排的包会导致所有活跃事务一起停顿，不管该事务是否真的受影响。」</p></blockquote><p>HTTP/3 的做法是把可靠性下沉到「流」：QUIC 在 UDP 之上实现每条流独立的有序交付和重传，丢包只阻塞所属的那条流。同时：</p><ul><li><strong>握手合并</strong>：QUIC 把传输握手和 TLS 1.3 合成一次，首次 1-RTT，会话恢复 0-RTT。</li><li><strong>QPACK</strong> 替代 HPACK：因为 QUIC 的流可能乱序到达，QPACK 让编码器控制「允许多少队头阻塞」，在压缩率和延迟之间取舍。</li><li><strong>连接迁移</strong>：用 Connection ID 标识连接，换网络（Wi-Fi → 4G）不用重连。</li></ul><p>代价：QUIC 在用户态实现，CPU 开销比内核 TCP 高；UDP 可能被中间设备限速或阻断，RFC 9114 要求此时回退到 TCP 版 HTTP。</p>' },
+      { h: '场景与取舍', html: '<p><strong>HTTP/2 什么时候收益最大？</strong>资源多、并发请求多、RTT 较高的站点（典型是网页）。对内网微服务（gRPC），HTTP/2 的多路复用和头压缩也很划算。</p><p><strong>HTTP/2 什么时候反而更差？</strong>丢包率高的链路。一条连接承载所有请求，丢一个包全连接停等，比 HTTP/1.1 的 6 条连接更容易「一颗老鼠屎坏一锅汤」。</p><p><strong>HTTP/3 什么时候收益最大？</strong>移动网络、弱网、跨洲长链路——这些场景丢包和切换频繁，流级恢复和连接迁移的价值直接体现。反过来，低延迟内网里 HTTP/3 的提升很有限，还要付出用户态协议栈的 CPU 成本。</p><p><strong>服务端推送还要不要提？</strong>协议里仍有，但主流浏览器已经移除支持，别再当卖点讲。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「HTTP/2 多路复用为什么没彻底解决队头阻塞？」</strong>因为它只改了 HTTP 层的排队方式，TCP 仍是单条有序字节流；丢包时内核阻塞整条连接。</li><li><strong>「HTTP/3 用 UDP 怎么保证可靠？」</strong>QUIC 自己实现包序号、ACK、重传、拥塞控制，只是实现在用户态，且按流隔离。</li><li><strong>「0-RTT 有什么代价？」</strong>有重放风险，只适合幂等请求；且部分中间设备会缓存/重放早期数据。</li><li><strong>「HTTP/2 一定要 TLS 吗？」</strong>规范上不强制（有 h2c），但浏览器只对 TLS 上的 HTTP/2 生效，所以公网实际等于必须。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「HTTP/2 解决了队头阻塞」——只解决了应用层那一半。</li><li>把 HPACK 和 QPACK 搞混：前者假设有序传输，后者为乱序设计。</li><li>说「HTTP/3 比 HTTP/2 快」——取决于网络条件，弱网收益大，内网可能更慢。</li><li>继续讲 HTTP/2 的优先级树：RFC 9113 已弃用该信令。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '面试鸭 · HTTP 2.0 和 3.0 有什么区别？', url: 'https://www.mianshiya.com/commentAll/1780933295710695426', note: '高频原题，常见追问是「HTTP/2 还有没有队头阻塞」' },
+      { title: '前端与网络高频面试题（Front Talk）', url: 'https://front-talk.com/news/YMlhMmWvJd', note: '把 HTTP/1.1→2→3 的演进列为网络必考项，含 TLS 版本与 RTT 对比' }
+    ],
+    refs: [
+      { title: 'RFC 9113 · HTTP/2', url: 'https://www.rfc-editor.org/rfc/rfc9113.html', supports: '字段压缩 + 同连接并发多交换；本版弃用原优先级信令' },
+      { title: 'RFC 9114 · HTTP/3', url: 'https://www.rfc-editor.org/rfc/rfc9114.html', supports: 'HTTP/2 多路复用对 TCP 丢包恢复不可见导致全事务停顿；QUIC 内置 TLS 1.3；UDP 被阻断时回退 TCP' },
+      { title: 'RFC 9204 · QPACK', url: 'https://www.rfc-editor.org/rfc/rfc9204.html', supports: '为乱序传输设计的头压缩，编码器可控制队头阻塞程度' },
+      { title: 'RFC 9112 · HTTP/1.1', url: 'https://www.rfc-editor.org/rfc/rfc9112.html', supports: 'HTTP/1.1 默认持久连接；管道化的使用约束' }
+    ]
+  },
+  {
+    id: 'http-status-codes',
+    title: 'HTTP 常见状态码怎么记？301/302/307/308 到底差在哪？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:25',
+    read: 7,
+    hot: true,
+    tags: ['HTTP', '状态码', '重定向', '接口设计'],
+    summary: '按语义分组记：2xx 成功、3xx 重定向、4xx 客户端错、5xx 服务端错。重定向的关键不是「永久/临时」，而是「方法保不保」：301/302 历史上允许把 POST 改成 GET，307/308 不允许，303 一定变 GET。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>先记四组：</strong>2xx 成功、3xx 要你再去别处、4xx 你错了、5xx 我错了。</p><p><strong>再记重定向的两根轴：</strong></p><ul><li>永久 vs 临时：301/308 永久（可缓存、可改书签），302/303/307 临时。</li><li>方法保不保：<strong>307/308 明确不允许改方法</strong>；301/302 <strong>历史上允许</strong>把 POST 改成 GET（RFC 9110 原文写的是「For historical reasons, a user agent MAY change the request method from POST to GET」）；303 的语义就是「去用 GET 拿结果」。</li></ul><p><strong>三个高频对比：</strong>401 缺凭据（必须带 WWW-Authenticate）vs 403 权限不够；502 上游回了无效响应 vs 504 上游没及时回；200 有 body vs 204 明确无 body。</p>' },
+      { h: '重定向：为什么会有「改方法」这回事', html: '<p>早年浏览器实现 302 时，普遍把 POST 直接改成 GET 去请求新地址——因为「重定向后重新提交表单」会造成重复下单。这个行为后来被写进规范，成了「历史原因允许」。</p><p>于是有了 307：语义和 302 一样是临时，但明确 <strong>MUST NOT 改变请求方法</strong>。308 是 301 的「保方法」版本。</p><p><strong>一个容易踩的细节</strong>：308 的「不允许改方法」这句原文写在 RFC 7538 里（「与 301 相似，除了不允许把 POST 改成 GET」）。RFC 9110 的 308 小节并没有复述这句，只在附录里声明「对 RFC 7538 无变更」。所以严格说，这个约束是靠 7538 的语义延续的，不是 9110 正文的 MUST。面试时能指出这一点，说明真读过规范。</p><p><strong>工程结论</strong>：只要你的重定向后面跟着非幂等操作（支付、下单、提交），就用 307/308，别用 301/302。</p>' },
+      { h: '4xx 与 5xx：分清「谁的错」', html: '<ul><li><strong>400</strong>：报文本身有问题（语法错、参数缺失）。</li><li><strong>401</strong>：没提供有效凭据。规范要求响应<strong>必须</strong>带 <code>WWW-Authenticate</code>，告诉客户端「用什么方式认证」。</li><li><strong>403</strong>：身份我知道了，但你没权限。规范还写了「不要用同样的凭据自动重试」。</li><li><strong>404 vs 410</strong>：从来没存在 vs 曾经存在但已永久删除。</li><li><strong>405</strong>：路径对、方法不对，响应要带 <code>Allow</code> 头。</li><li><strong>409</strong>：状态冲突（并发更新、唯一键冲突）。</li><li><strong>429</strong>：限流。配合 <code>Retry-After</code>。</li></ul><p>5xx 里最常被问的两个：</p><ul><li><strong>502 Bad Gateway</strong>：作为网关/代理时，从上游收到了<strong>无效响应</strong>（进程挂了、返回了非 HTTP 内容、连接被重置）。</li><li><strong>504 Gateway Timeout</strong>：上游<strong>没有及时</strong>返回（超时）。</li></ul><p>区分方法：502 是「回了，但不对」，504 是「压根没回」。线上排查时 502 先看后端进程和端口，504 先看超时配置和后端耗时。</p>' },
+      { h: '场景与取舍', html: '<p><strong>接口设计</strong>：客户端错误一律 4xx 并给可读的错误码，服务端错误一律 5xx，不要用 200 包一个 <code>{code: 500}</code>——那会让监控、网关、重试策略全部失效。</p><p><strong>重定向选型</strong>：域名迁移/HTTPS 跳转用 301 或 308；临时维护页用 302 或 307；表单提交后跳结果页用 303（浏览器会改用 GET，天然避免刷新重复提交）。</p><p><strong>缓存相关</strong>：304 只用于条件 GET/HEAD，它不带 body，只更新缓存元数据。用错了（比如对 POST 返回 304）会让客户端行为不可预期。</p><p><strong>网关层</strong>：Nginx 的 <code>proxy_next_upstream</code> 默认只在连接错误/超时时换后端，但如果把 <code>http_502</code>、<code>http_504</code> 也加进重试条件，后端返回 502 就会触发「换一台重试」，把一次失败放大成多次——这也是「不要乱造 5xx」的原因之一。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「301 和 302 对 SEO 的影响？」</strong>301 表示永久，搜索引擎会转移权重；302 是临时，保留原 URL 的权重。这是工程共识，不是 RFC 的规定。</li><li><strong>「304 是怎么产生的？」</strong>客户端带 <code>If-None-Match</code>/<code>If-Modified-Since</code>，服务端判断没变，回 304 让客户端用本地缓存。</li><li><strong>「499 是什么？」</strong>不是标准状态码，是 Nginx 自己的「客户端提前关闭连接」，别写进对外接口文档。</li><li><strong>「401 和 403 能互换吗？」</strong>不能。401 要带认证挑战，403 表示认证已通过但授权失败；混用会让客户端不知道该不该重新登录。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「302 是临时重定向且保持方法」——302 历史上允许改成 GET，保方法的是 307。</li><li>把 401 和 403 混为一谈，或者 401 不带 WWW-Authenticate。</li><li>用 200 包错误码，导致网关/监控/重试全部失效。</li><li>把 502 和 504 说反：502 是响应无效，504 是响应超时。</li><li>把 499 当标准码写进 API 文档。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '金三银四软件开发面试必背：计算机网络高频 20 题', url: 'https://www.yeyulingfeng.com/a/525152.html', note: '状态码与 Cookie/Session 同属该题集的 HTTP 部分' },
+      { title: '技术面试中的 HTTP vs HTTPS（同一批网络面试题盘点）', url: 'https://pasqualepillitteri.it/zh/news/1858/http-vs-https-jishu-mianshi-tls-handshake', note: '提到「五个 HTTP 状态码族」是常见基础考察点' }
+    ],
+    refs: [
+      { title: 'RFC 9110 · HTTP Semantics §15', url: 'https://www.rfc-editor.org/rfc/rfc9110.html', supports: '301/302 的「MAY change POST to GET」注记；307 MUST NOT 改方法；401 MUST 带 WWW-Authenticate；403 语义；502/504 定义' },
+      { title: 'RFC 7538 · HTTP Status Code 308', url: 'https://www.rfc-editor.org/rfc/rfc7538.html', supports: '308 与 301 的区别是不允许把 POST 改成 GET' }
+    ]
+  },
+  {
+    id: 'https-handshake',
+    title: 'HTTPS 的握手过程是怎样的？为什么既用非对称又用对称加密？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:20',
+    read: 9,
+    hot: true,
+    tags: ['HTTPS', 'TLS', '握手', 'TLS 1.3'],
+    summary: 'HTTPS 就是 HTTP over TLS。非对称（或密钥交换）只用来「安全地协商出一个会话密钥」，真正的数据用对称加密传，因为对称快几个数量级。TLS 1.2 完整握手 2 个往返，TLS 1.3 压到 1 个，会话恢复还能 0-RTT。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>一句话：</strong>先用非对称/密钥交换解决「怎么在不安全的信道上商量出一个只有双方知道的密钥」，再用对称加密传数据。</p><p><strong>TLS 1.2 完整握手（4 个 flight，2-RTT）：</strong></p><ol><li>客户端 → 服务器：ClientHello（支持的版本、密码套件、随机数 A、SNI）。</li><li>服务器 → 客户端：ServerHello（选定套件、随机数 B）+ Certificate + ServerKeyExchange（ECDHE 时有）+ ServerHelloDone。</li><li>客户端 → 服务器：验证证书 → ClientKeyExchange（ECDHE 的公钥份额）+ ChangeCipherSpec + Finished。</li><li>服务器 → 客户端：ChangeCipherSpec + Finished。</li></ol><p>双方用「随机数 A + 随机数 B + 预主密钥」推出会话密钥，之后全部用对称加密。</p><p><strong>TLS 1.3 压到 1-RTT：</strong>客户端在 ClientHello 里就把 key_share 带上，服务器直接算密钥，一轮往返就完成；会话恢复时还能带 0-RTT 数据。</p>' },
+      { h: '为什么必须「混合加密」', html: '<p>两种加密各有硬伤：</p><ul><li><strong>纯对称</strong>：快，但双方要先有同一个密钥。在公网上怎么把密钥安全送过去？直接发明文等于没加密。</li><li><strong>纯非对称</strong>：不用预先共享密钥，但慢——RSA 一次运算比 AES 慢几个数量级，拿它加密几 MB 的页面会卡死。</li></ul><p>所以标准做法是「非对称只做一次密钥协商，之后全走对称」。这就是 TLS 的核心设计，不是妥协，是最优解。</p><p><strong>注意 TLS 1.3 的变化</strong>：它删掉了静态 RSA 密钥交换（客户端用服务器公钥加密预主密钥那一套），所有公钥交换都必须提供<strong>前向保密</strong>——临时密钥对用完即弃，服务器私钥将来泄露也解不开历史流量。这是 RFC 8446 明确列出的主要差异之一。</p>' },
+      { h: '握手到底在防什么', html: '<p>把三个攻击对应到握手的三个动作，就记住了：</p><ul><li><strong>防窃听</strong> → 协商出会话密钥，之后对称加密。</li><li><strong>防篡改</strong> → Finished 消息带握手 transcript 的 MAC，任何一方改动过握手内容都会校验失败。</li><li><strong>防冒充</strong> → 证书 + 签名：服务器用私钥签握手内容，客户端用证书里的公钥验签，并顺着证书链验到本地信任锚。</li></ul><p>TLS 1.3 还多做了一件事：<strong>ServerHello 之后的所有握手消息都加密</strong>（包括证书），这样中间人连「你访问的是哪家证书」都看不到，只能看到 SNI（除非上 ECH）。</p>' },
+      { h: '场景与取舍', html: '<p><strong>0-RTT 要不要开？</strong>能省一个往返，但有<strong>重放风险</strong>——攻击者可以把 0-RTT 数据重放一遍。所以只应对幂等请求（GET 静态资源）开，支付、下单这类绝不能走 0-RTT。</p><p><strong>会话复用怎么选？</strong>Session ID 由服务器存状态，Session Ticket 把状态加密后交给客户端存。前者对服务器内存有压力，后者更适合水平扩展；但 Ticket 的密钥要轮换，否则前向保密性会打折。</p><p><strong>证书链为什么经常配错？</strong>很多服务器只配了站点证书，没配中间证书。桌面浏览器会自动补链（AIA 拉取），但部分移动端/Java 客户端不会，表现为「浏览器正常、App 报证书错误」。</p><p><strong>性能账怎么算？</strong>TLS 1.3 + 会话复用 + HTTP/2 之后，握手开销在总延迟里占比已经很小；真正的瓶颈通常在 DNS、TCP 慢启动和后端处理。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「HTTPS 用的是对称还是非对称？」</strong>两者都用，但用途不同：非对称用于密钥协商和身份认证，对称用于数据传输。</li><li><strong>「为什么要两个随机数？」</strong>保证会话密钥的随机性：即使一方随机数被预测，双方随机数混合后仍不可控。TLS 1.3 里叫 ClientHello.random 和 ServerHello.random。</li><li><strong>「TLS 1.3 比 1.2 快多少？」</strong>完整握手从 2-RTT 降到 1-RTT，会话恢复从 1-RTT 降到 0-RTT；同时删掉了大量 legacy 算法，密码套件从几十个简化到几个。</li><li><strong>「中间人能解密 HTTPS 吗？」</strong>能，但必须让客户端信任它的证书（企业代理就是这么干的，在终端装根证书）。否则只能看到 SNI 和流量特征。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「HTTPS 全程用非对称加密」——最典型的错答。</li><li>说「HTTPS 绝对安全」——它不防服务端被攻破，也不隐藏 IP 和域名（SNI 仍明文，除非 ECH）。</li><li>把 TLS 1.2 说成 1-RTT：完整握手是 2 个往返。</li><li>说「TLS 1.3 不需要证书」——只是证书消息被加密传输，验证逻辑一点没少。</li><li>把 0-RTT 当成「总是更快更安全」——它有重放风险。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '面试鸭 · HTTP 和 HTTPS 有什么区别？', url: 'https://www.mianshiya.com/favour/1832999715339554818/question/1780933295714889729', note: '高频原题，标准追问方向就是 TLS 握手与 ECDHE' },
+      { title: '字节跳动后端面经 · HTTP 和 HTTPS 有什么区别？（面试大师整理）', url: 'https://mianshidashi.cn/interview-questions/bytedance/backend-development/bytedance-networking-http-0506a2ed', note: '真实面经题，答案模板覆盖协议栈/安全能力/端口/性能' },
+      { title: '前端与网络高频面试题（Front Talk）', url: 'https://front-talk.com/news/YMlhMmWvJd', note: '给出 TLS 1.2（2-RTT）与 TLS 1.3（1-RTT）的对比表，可作追问线索' }
+    ],
+    refs: [
+      { title: 'RFC 8446 · TLS 1.3', url: 'https://www.rfc-editor.org/rfc/rfc8446.html', supports: '新增 0-RTT；删除静态 RSA 与 DH 套件，公钥交换全部前向保密；ServerHello 之后握手消息加密' },
+      { title: 'RFC 5246 · TLS 1.2', url: 'https://www.rfc-editor.org/rfc/rfc5246.html', supports: 'TLS 1.2 完整握手的消息序列（4 个 flight）' },
+      { title: 'RFC 9110 · HTTP Semantics §4.3.4（https 证书校验）', url: 'https://www.rfc-editor.org/rfc/rfc9110.html', supports: '客户端 MUST 校验服务身份，且需要配置信任锚' }
+    ]
+  },
+  {
+    id: 'tls-certificate-chain',
+    title: '数字证书和信任链是怎么回事？中间人为什么伪造不了证书？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:15',
+    read: 8,
+    hot: false,
+    tags: ['HTTPS', '证书', 'CA', 'PKI'],
+    summary: '证书干一件事：把「域名」和「公钥」绑在一起，再由 CA 用自己的私钥签名背书。客户端不信任证书本身，只信任预置在系统里的根 CA，然后顺着签名链一级级验上去。中间人拿不到可信 CA 对「目标域名」的签名，所以伪造不出来。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>证书 = 身份信息（域名/组织）+ 公钥 + CA 的签名。</strong></p><p><strong>验证是「逐级验签」，不是「看证书长得对不对」：</strong></p><ol><li>用签发者的公钥验证这张证书的签名；</li><li>签发者本身也要有一张证书，继续往上验；</li><li>直到验到<strong>信任锚</strong>——预置在操作系统/浏览器里的根 CA。链条到此结束。</li></ol><p><strong>还要检查四件事：</strong>域名是否匹配、有效期是否覆盖当前时间、用途是否正确（BasicConstraints/KeyUsage）、是否被吊销（CRL/OCSP）。</p><p><strong>为什么伪造不了？</strong>因为签名需要 CA 的私钥，而中间人只有自己的密钥对，签出来的证书在客户端验签时过不了——除非客户端被装了它的根证书。</p>' },
+      { h: '信任链的本质：信任是「预置」的，不是「推导」的', html: '<p>RFC 5280 把信任锚定义为「路径验证算法的输入」：验证一条证书路径，起点必须是某个信任锚，算法需要它的公钥、名字和约束。</p><p>这句话翻译成人话：<strong>PKI 不是数学上证明「这是某公司」，而是「你选择相信谁」</strong>。浏览器和操作系统出厂时预置了一份根 CA 列表，你访问 HTTPS 站点时，验证链只要能追到列表里的某个根，就认为可信。</p><p>所以：</p><ul><li><strong>自签证书</strong>在内网能用，但客户端必须手动信任它，否则一律报警。</li><li><strong>企业代理做 HTTPS 解密</strong>，本质就是给终端装一个根证书，然后现场签发假证书——技术上完全可行，因为信任锚被你改了。</li><li><strong>证书被吊销</strong>（私钥泄露）后，靠 CRL 或 OCSP 让客户端提前拒绝。</li></ul>' },
+      { h: '一次完整的校验都查什么', html: '<p>面试时只答「验证签名」会被追问。完整的检查项：</p><ul><li><strong>签名链</strong>：每一级用上一级的公钥验签，算法和参数要匹配。</li><li><strong>有效期</strong>：notBefore / notAfter 覆盖当前时间。过期证书在浏览器里是硬错误。</li><li><strong>名字匹配</strong>：证书的 SAN（Subject Alternative Name）里要有你访问的域名。RFC 9110 要求客户端按 RFC 6125 的流程构造参考身份并匹配——<strong>证书的 CN 字段早就不是主要依据了，看 SAN</strong>。</li><li><strong>用途约束</strong>：BasicConstraints 标明「是不是 CA」，KeyUsage 标明「这把钥匙能不能签证书」。中间证书缺了 CA:TRUE，链就断了。</li><li><strong>吊销状态</strong>：CRL 列表或 OCSP 查询。现实中很多客户端为了性能会软失败（查不到也放行），这是已知的取舍。</li></ul><p>补一个工程细节：<strong>证书链要配全</strong>。服务器只发站点证书、不发中间证书时，桌面浏览器能靠 AIA 扩展自动补链，但很多移动端和 Java 客户端不会，表现就是「浏览器正常、App 报 handshake failed」。</p>' },
+      { h: '场景与取舍', html: '<p><strong>DV / OV / EV 的区别</strong>：DV 只验证域名控制权（DNS 或文件校验），签发最快最便宜；OV 还要验证组织真实存在；EV 验证最严，曾经会在地址栏显示绿色公司名（现在主流浏览器已取消这个展示）。安全强度上，三者对「防中间人」的作用差不多，差别在「身份可信度」。</p><p><strong>免费证书够用吗？</strong>对绝大多数站点够用。DV 证书通过 ACME 协议（RFC 8555）自动签发和续期，把「忘记续期导致故障」这个最常见的事故源消掉了。</p><p><strong>内网怎么办？</strong>两条路：自建 CA（把根证书推给所有客户端），或用公有 CA 签发内网域名证书（需要能完成域名验证）。前者可控但运维成本高，后者省事但域名会暴露在证书透明度日志里。</p><p><strong>双向认证（mTLS）</strong>：服务端也验客户端证书，常用于服务间调用。代价是证书分发和轮换复杂，很多团队最后改用短期 Token。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「证书里为什么有公钥，私钥在哪？」</strong>私钥只在服务器上，永远不出网。证书是公开的，谁都能下载。</li><li><strong>「证书能加密数据吗？」</strong>不能。它只负责「认证身份 + 传递公钥」，加密是握手协商出来的会话密钥干的。</li><li><strong>「为什么根证书不会被伪造？」</strong>根证书是预置的，不走网络获取；伪造根证书需要先攻破终端。所以攻击者的现实路径是「骗用户点继续访问」或「装一个假根」。</li><li><strong>「证书透明度（CT）是什么？」</strong>要求证书必须记录到公开日志，域名所有者能发现自己被签发了意外证书。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「证书用来加密数据」——它用来认证和传公钥。</li><li>只看 CN 不看 SAN——现代证书的域名都在 SAN 里。</li><li>忽略中间证书：只配叶子证书，导致部分客户端握手失败。</li><li>把「自签证书不安全」绝对化：内网导入信任后是可用的，问题在分发和轮换。</li><li>以为吊销一定会生效：软失败的客户端可能照常放行。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '面试鸭 · HTTP 和 HTTPS 有什么区别？', url: 'https://www.mianshiya.com/favour/1832999715339554818/question/1780933295714889729', note: '「证书/CA 验证」是该题的标准追问链' },
+      { title: '技术面试中的 HTTP vs HTTPS：超越「它是加密的」', url: 'https://pasqualepillitteri.it/zh/news/1858/http-vs-https-jishu-mianshi-tls-handshake', note: '把「证书信任链」「为什么自签会报警」列为面试官真正想听的点' }
+    ],
+    refs: [
+      { title: 'RFC 5280 · Internet X.509 PKI Certificate and CRL Profile', url: 'https://www.rfc-editor.org/rfc/rfc5280.html', supports: '信任锚是路径验证的输入；验证目标是「名字与公钥的绑定」；CRL 吊销检查' },
+      { title: 'RFC 9110 · HTTP Semantics §4.3.4', url: 'https://www.rfc-editor.org/rfc/rfc9110.html', supports: '客户端 MUST 校验服务身份，需配置信任锚，按 RFC 6125 构造参考身份' },
+      { title: 'RFC 8555 · ACME（自动证书签发与续期）', url: 'https://www.rfc-editor.org/rfc/rfc8555.html', supports: '证书可自动化签发与续期，降低过期事故' }
+    ]
+  },
+  {
+    id: 'url-to-page',
+    title: '从输入 URL 到页面显示，中间发生了什么？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:10',
+    read: 8,
+    hot: true,
+    tags: ['HTTP', 'DNS', '综合题', '性能优化'],
+    summary: '按层拆：解析 URL → DNS 解析 → TCP 建连 → TLS 握手（HTTPS）→ 发 HTTP 请求 → 收响应 → 浏览器渲染。这道题真正考的是「你能不能说清每一段能优化什么」，而不是背渲染流水线。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>七步，按协议栈从下往上数：</strong></p><ol><li><strong>解析 URL</strong>：拆出 scheme、host、port、path、query。</li><li><strong>DNS 解析</strong>：域名 → IP。依次查浏览器缓存、系统缓存/hosts、本地 DNS 服务器，再由它递归/迭代问到权威服务器。</li><li><strong>TCP 建连</strong>：三次握手，选端口（HTTP 80 / HTTPS 443）。</li><li><strong>TLS 握手</strong>：HTTPS 才有，1~2 个往返协商会话密钥。</li><li><strong>发 HTTP 请求</strong>：请求行 + 头 + 体，可能带 Cookie、缓存验证头。</li><li><strong>收响应</strong>：状态码 + 头 + 体，可能命中缓存（304）或走 CDN。</li><li><strong>渲染</strong>：解析 HTML 建 DOM、CSS 建 CSSOM、布局、绘制、合成。</li></ol><p><strong>答题策略</strong>：前六步是网络，第七步是浏览器。把边界说清楚，比把渲染讲细更加分。</p>' },
+      { h: 'DNS 这一段最容易讲错', html: '<p>很多人一张口就是「浏览器问根服务器」，这是错的。真实顺序是<strong>逐级缓存 + 递归查询</strong>：</p><ul><li>浏览器自己的 DNS 缓存（含「DNS 预取」的结果）；</li><li>操作系统缓存 / hosts 文件；</li><li>配置的递归解析器（运营商或公共 DNS）；</li><li>递归解析器再去问：根 → 顶级域（.com）→ 权威服务器，拿到 A/AAAA 记录。</li></ul><p>RFC 1034 把这两种模式区分得很清楚：<strong>递归</strong>是「你帮我问到底」，<strong>迭代</strong>是「你告诉我下一步问谁」。客户端一般请求递归，解析器之间用迭代。</p><p>工程含义：<strong>TLL 决定改动生效的速度</strong>。切换 IP 时如果 TTL 很长，旧 IP 还会被缓存很久——所以重大变更前要提前调小 TTL。这也是「DNS 已经改了但用户还是访问老服务器」的标准解释。</p>' },
+      { h: '建连与请求：慢在哪', html: '<p>TCP 三次握手本身是 1 个 RTT，TLS 1.2 完整握手再加 2 个 RTT，TLS 1.3 只要 1 个。三个往返叠加，在跨洲链路上就是几百毫秒——用户感知的「打开慢」，很大一部分花在「还没开始传数据」上。</p><p>所以优化手段都对应这三段：</p><ul><li><strong>减少往返</strong>：连接复用（keep-alive / 连接池）、TLS 1.3、会话恢复、TCP Fast Open。</li><li><strong>提前建连</strong>：<code>preconnect</code>、<code>dns-prefetch</code>，在解析 HTML 时就把后面要用的连接建好。</li><li><strong>缩短物理距离</strong>：CDN 把内容放到离用户近的节点，DNS 按地域返回不同 IP。</li></ul><p>请求发出后还有一段常被忽略：<strong>服务端处理时间</strong>。客户端看到的 TTFB（首字节时间）包含了服务端排队 + 处理 + 回传，排查时要把「网络慢」和「后端慢」分开。</p>' },
+      { h: '渲染：只讲边界，不背细节', html: '<p>收到 HTML 后浏览器的动作：解析 HTML 构建 DOM → 解析 CSS 构建 CSSOM → 合成渲染树 → 布局（Layout）→ 绘制（Paint）→ 合成（Composite）。JS 会阻塞 HTML 解析（除非 async/defer），所以脚本位置影响首屏。</p><p><strong>但这一段不属于网络范畴。</strong>面试时如果被追问「重排和重绘的区别」「合成层怎么来的」，那是浏览器原理题，不是这道题的主线。正确做法是：讲清「网络阶段结束于响应体到达」，然后把话题拉回「哪一段最慢、怎么定位」。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「哪一步最慢？」</strong>看场景：首屏通常是 DNS + 建连 + TTFB；重复访问则是缓存和后端。正确答法是「用 DevTools 的 Network/Performance 面板分段测，不猜」。</li><li><strong>「第二次访问为什么快？」</strong>DNS 缓存、连接复用、TLS 会话恢复、HTTP 缓存（强缓存直接不发请求，协商缓存发请求但只回 304）。</li><li><strong>「HTTPS 页面里请求 HTTP 资源会怎样？」</strong>混合内容，浏览器会拦截或警告；主动混合内容（脚本、样式）默认直接阻止。</li><li><strong>「CDN 是怎么生效的？」</strong>本质是 DNS 调度（CNAME 到 CDN 域名，按来源 IP 返回就近节点）+ 边缘节点缓存回源。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「浏览器直接问根域名服务器」——中间有递归解析器和各级缓存。</li><li>把 TLS 说成「先加密再建 TCP 连接」——TLS 跑在 TCP 之上，顺序是先 TCP 后 TLS。</li><li>把渲染细节当重点，讲了三分钟 DOM 树，却没提 DNS 和 TTFB。</li><li>忘了缓存：第二次访问可能一个网络请求都没有。</li><li>把「HTTP 缓存」和「DNS 缓存」混在一起谈，两者的失效机制完全不同。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '前端与网络高频面试题（Front Talk）', url: 'https://front-talk.com/news/YMlhMmWvJd', note: '给出「DNS→TCP→TLS→HTTP→渲染」八步流程，是这道题的标准答案骨架' },
+      { title: '金三银四软件开发面试必背：计算机网络高频 20 题', url: 'https://www.yeyulingfeng.com/a/525152.html', note: 'DNS/HTTP/TCP 分块覆盖，常见追问为「哪一步可以优化」' }
+    ],
+    refs: [
+      { title: 'RFC 1034 · Domain Names — Concepts and Facilities', url: 'https://www.rfc-editor.org/rfc/rfc1034.html', supports: '递归与迭代两种解析模式的区分；TTL 缓存' },
+      { title: 'RFC 1035 · Domain Names — Implementation and Specification', url: 'https://www.rfc-editor.org/rfc/rfc1035.html', supports: 'DNS 报文与资源记录格式' },
+      { title: 'RFC 9293 · TCP（连接建立）', url: 'https://www.rfc-editor.org/rfc/rfc9293.html', supports: '三次握手建立连接' },
+      { title: 'RFC 8446 · TLS 1.3（握手轮次）', url: 'https://www.rfc-editor.org/rfc/rfc8446.html', supports: '完整握手 1-RTT、会话恢复 0-RTT' }
+    ]
+  },
+  {
+    id: 'cookie-session-token',
+    title: 'Cookie、Session、Token 到底怎么选？JWT 为什么难撤销？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:05',
+    read: 8,
+    hot: true,
+    tags: ['Cookie', 'Session', 'JWT', '会话管理'],
+    summary: '三者回答的是同一个问题：登录状态放哪。Cookie 是传输载体（浏览器自动携带），Session 把状态放服务端、客户端只存 ID，Token（JWT）把状态签名后放客户端。分布式下 Session 要共享，JWT 好扩展但撤销难。',
+    sections: [
+      { h: '30 秒速答', html: '<ul><li><strong>Cookie</strong>：浏览器存、每次同域请求自动带上的小段键值。它是<strong>载体</strong>，不是会话方案。</li><li><strong>Session</strong>：状态在<strong>服务端</strong>（内存/Redis），客户端只拿一个 SessionID。可随时让会话失效。</li><li><strong>Token（JWT）</strong>：状态<strong>签在客户端</strong>，服务端验签即可，不查存储。扩展性好，但撤销要靠短过期 + 黑名单/版本号。</li></ul><p><strong>选型口诀</strong>：<strong>要「随时踢人」选 Session，要「无状态横向扩展」选 Token。</strong>后台管理系统通常 Session 更省心，开放 API/跨域调用通常 Token 更方便。</p>' },
+      { h: 'Cookie 的规范边界', html: '<p>RFC 6265 定义了 Cookie 的工作方式，几个常被问错的点：</p><ul><li><strong>大小不是「4KB 硬限制」</strong>。规范写的是实现应当<strong>至少</strong>支持每个 Cookie 4096 字节（按名字+值+属性的总长算）、每个域至少 50 个、总共至少 3000 个。这是「最低能力要求」，不是上限。</li><li><strong>Secure</strong>：只在 HTTPS 下发送。<strong>HttpOnly</strong>：JS 读不到，能降低 XSS 窃取会话的风险。</li><li><strong>Domain / Path</strong>：控制发送范围，配错会导致「登录了但另一个子域没登录」。</li><li><strong>SameSite</strong>：<strong>不在 RFC 6265 里</strong>，是 6265bis 草案引入的，用来限制跨站请求携带 Cookie（CSRF 的第一道防线）。面试时说「RFC 6265 定义了 SameSite」是错的。</li></ul><p>还有一个容易忽略的：Cookie 一旦设置，<strong>同域下每个请求都会带上</strong>，包括静态资源。所以别把用户信息塞进 Cookie，那是在给每个请求加头。</p>' },
+      { h: 'Session 与 Token 的本质差别', html: '<p><strong>Session 是「服务端记着你是谁」</strong>：登录后生成一个随机 ID 存 Cookie，服务端用这个 ID 查会话数据。优点是能立刻失效（删掉记录即可）、能存任意状态；缺点是<strong>有状态</strong>——多台机器要共享（Redis/数据库）或做粘性会话，扩容和容灾都更麻烦。</p><p><strong>Token 是「你自己带着证明」</strong>：服务端签发一个签名过的凭证，之后每次请求带上，服务端验签就知道你是谁。优点是无状态、易水平扩展、天然适合跨域和第三方调用；缺点是<strong>签发出去就收不回</strong>。</p><p>为什么收不回？因为服务端不存任何记录，验证只看签名是否有效、是否过期。要让某个 Token 提前失效，只有三条路：</p><ul><li><strong>短过期 + Refresh Token</strong>：把风险窗口压到几分钟。</li><li><strong>黑名单</strong>：把要撤销的 jti 存 Redis，验签后再查一次——等于又引入了状态。</li><li><strong>版本号/密钥轮换</strong>：用户改密码就 bump 版本，旧 Token 全失效（粒度粗，但实现简单）。</li></ul>' },
+      { h: '场景与取舍', html: '<p><strong>后台管理/单体应用</strong>：Session + Redis 最稳。要「强制下线」「查看在线设备」，Session 天然支持。</p><p><strong>开放 API / 移动端 / 跨域</strong>：Token 更合适。跨域带 Cookie 需要 <code>SameSite=None; Secure</code> 并且服务端配 CORS 凭据，链路更脆；用 Authorization 头反而干净。</p><p><strong>微服务内部调用</strong>：别用用户 Token 直传穿透所有服务，通常是在网关验完 Token 后换发内部凭证（或直接传可信的用户 ID + 签名），避免每层都验一遍。</p><p><strong>安全边界</strong>：Cookie 方案要防 CSRF（SameSite + CSRF Token）；Token 存在 localStorage 要防 XSS（脚本能读），存在 Cookie 又要防 CSRF。没有「绝对安全」的存储位置，只有配套的防御。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「JWT 是加密的吗？」</strong>默认不是。JWS 只签名，payload 是 base64url，谁都能解出来看。要保密得用 JWE，或干脆别把敏感信息放进去。</li><li><strong>「Token 存 localStorage 还是 Cookie？」</strong>localStorage 简单但可被 XSS 读取；Cookie 可设 HttpOnly 防 XSS，但要处理 CSRF。取舍取决于你更怕哪种攻击。</li><li><strong>「分布式 Session 怎么做？」</strong>集中存储（Redis）、粘性会话（按 IP/ID 固定后端）、会话复制。生产上最常见是 Redis + 合理的过期时间。</li><li><strong>「JWT 的 exp 到了会怎样？」</strong>服务端验签时检查过期，直接拒绝；客户端需要提前刷新，通常用 Refresh Token 换新的 Access Token。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「Cookie 有 4KB 硬限制」——规范是最低能力要求，不是上限。</li><li>说「RFC 6265 定义了 SameSite」——它在 6265bis 草案里。</li><li>说「JWT 更安全」——它只是无状态，安全取决于存储和传输。</li><li>把 Cookie 当本地存储用（塞大量数据），导致每个请求都背着几十 KB 的头。</li><li>认为 HttpOnly 能防 CSRF——它防的是 JS 读取，CSRF 是「借你的 Cookie 发请求」。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '金三银四软件开发面试必背：计算机网络高频 20 题', url: 'https://www.yeyulingfeng.com/a/525152.html', note: 'Q5「Cookie 与 Session 的区别」为固定问法，追问常涉及分布式会话' },
+      { title: '面试鸭 · HTTP 和 HTTPS 有什么区别？（同题集的会话管理追问）', url: 'https://www.mianshiya.com/favour/1832999715339554818/question/1780933295714889729', note: '确认会话/凭证属于 HTTP 部分的高频追问方向' }
+    ],
+    refs: [
+      { title: 'RFC 6265 · HTTP State Management Mechanism', url: 'https://www.rfc-editor.org/rfc/rfc6265.html', supports: 'Cookie 属性（Secure/HttpOnly/Domain/Path）；实现至少支持 4096 字节/个、50 个/域、3000 个总量' },
+      { title: 'RFC 7519 · JSON Web Token (JWT)', url: 'https://www.rfc-editor.org/rfc/rfc7519.html', supports: 'JWT 是「claims 的 URL 安全表示」，可被签名（JWS）或加密（JWE）' }
+    ]
+  },
+  {
+    id: 'cors-preflight',
+    title: '跨域到底限制了什么？浏览器为什么要先发预检请求？',
+    category: '网络',
+    date: '2026-12-02',
+    time: '22:00',
+    read: 8,
+    hot: true,
+    tags: ['跨域', 'CORS', '同源策略', '预检'],
+    summary: '同源策略限制的是「读响应」，不是「发请求」。当一个跨域请求「不够简单」（方法、头、Content-Type 超出白名单），浏览器会先发一个 OPTIONS 预检，问服务器允不允许，允许了才发真实请求。CORS 是浏览器行为，不是服务端鉴权。',
+    sections: [
+      { h: '30 秒速答', html: '<ul><li><strong>同源</strong> = 协议 + 域名 + 端口三者完全相同，任一不同即跨域。</li><li><strong>限制的是读</strong>：跨域请求其实发出去了（服务端可能已经处理了），但浏览器不让 JS 拿到响应。</li><li><strong>简单请求</strong>：方法限 GET/HEAD/POST，头都在白名单内，Content-Type 只能是三种之一。这种直接发，不预检。</li><li><strong>预检</strong>：不满足上面条件时，浏览器先发 <code>OPTIONS</code>，带 <code>Access-Control-Request-Method</code> 和 <code>-Headers</code>，服务器回 <code>Access-Control-Allow-*</code>，通过了才发真实请求。</li><li><strong>CORS 不防 CSRF</strong>：它管的是「你能不能读」，不是「请求能不能生效」。</li></ul>' },
+      { h: '简单请求的判定标准（面试常考细节）', html: '<p>「简单请求」不是「看起来简单」，Fetch 标准给了明确条件，主要是三条：</p><ul><li><strong>方法</strong>：GET、HEAD、POST。</li><li><strong>请求头</strong>：只能出现 CORS 安全列表内的头，即 <code>Accept</code>、<code>Accept-Language</code>、<code>Content-Language</code>、<code>Content-Type</code>，且值长度<strong>不超过 128 字节</strong>。</li><li><strong>Content-Type</strong>：解析后的 essence 只能是 <code>application/x-www-form-urlencoded</code>、<code>multipart/form-data</code>、<code>text/plain</code> 三种。</li></ul><p>这条直接解释了一个经典现象：<strong>用 <code>application/json</code> 发 POST 一定触发预检</strong>，因为 json 不在那三种里。这也是「为什么很多老接口用 form 表单提交」的原因之一。</p><p>反过来，一个 <code>text/plain</code> 的 POST 是简单请求，<strong>不预检就直接发出去了</strong>——服务端如果按 Content-Type 判断「这是表单」而不校验来源，就可能被 CSRF 打穿。</p>' },
+      { h: '预检请求到底在问什么', html: '<p>预检的本质是：<strong>「我接下来想用这个方法、带这些头访问你，你允许吗？」</strong>因为真实请求可能已经产生副作用（比如 DELETE），不能先斩后奏。</p><p>一次预检的报文：</p><pre><code>OPTIONS /api/orders HTTP/1.1\nOrigin: https://a.example.com\nAccess-Control-Request-Method: PUT\nAccess-Control-Request-Headers: content-type, x-token</code></pre><p>服务器要回：</p><pre><code>Access-Control-Allow-Origin: https://a.example.com\nAccess-Control-Allow-Methods: PUT, POST, GET\nAccess-Control-Allow-Headers: content-type, x-token\nAccess-Control-Max-Age: 600</code></pre><p>要点：</p><ul><li><code>Access-Control-Allow-Origin</code> 只能填<strong>一个</strong>具体源，或 <code>*</code>；想支持多个源必须按 <code>Origin</code> 回显并做白名单校验。</li><li><strong>带凭据（Cookie）时不能用 <code>*</code></strong>。Fetch 标准的校验逻辑是：只有当凭据模式不是 include 且值为 <code>*</code> 时才直接通过，否则必须与请求 Origin <strong>逐字节相等</strong>，且还要 <code>Access-Control-Allow-Credentials: true</code>。</li><li><code>Max-Age</code> 让结果进预检缓存，避免每个请求都 OPTIONS 一次。</li></ul>' },
+      { h: '场景与取舍', html: '<p><strong>开发环境最常见的坑</strong>：本地 <code>localhost:3000</code> 调 <code>localhost:8080</code>，端口不同即跨域。方案是用开发服务器代理（同源转发），而不是让后端开 <code>*</code>。</p><p><strong>生产环境</strong>：在网关统一加 CORS 头，按环境配置白名单；不要在每个业务服务里各写一套。</p><p><strong>为什么「配置了 CORS 就安全」是错觉？</strong>因为 CORS 是浏览器遵守的约定，攻击者用 curl/脚本根本不看你这些头。CORS 的作用是「防止别的网站用用户浏览器读你的数据」，不是「防止别人调你的接口」。接口安全要靠鉴权、限流、CSRF Token。</p><p><strong>什么时候可以不用 CORS？</strong>同源部署（前端静态资源和 API 同域，用反向代理）；或服务间调用（没有浏览器，不存在同源策略）。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>「预检失败，请求发出去了吗？」</strong>真实请求<strong>没发</strong>。但简单请求是直接发的，失败只是「读不到响应」，副作用可能已经发生。</li><li><strong>「OPTIONS 返回 404/405 怎么办？」</strong>这是最常见的线上问题：后端路由没处理 OPTIONS，或网关拦了。要在框架/网关层显式放行。</li><li><strong>「CORS 能防 CSRF 吗？」</strong>不能。CSRF 要的是「请求生效」，而简单请求（如表单 POST）不需要预检就能生效。要用 SameSite Cookie + CSRF Token。</li><li><strong>「JSONP 和 CORS 什么关系？」</strong>JSONP 是 CORS 普及前用 <code>&lt;script&gt;</code> 绕过同源的老办法，只支持 GET、有安全风险，现在不该再用。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「跨域请求被浏览器拦截了，没发出去」——简单请求发了，只是读不到响应。</li><li>以为 <code>Access-Control-Allow-Origin: *</code> 万能——带 Cookie 时无效。</li><li>把 CORS 当成服务端安全机制——它只约束浏览器。</li><li>忘了预检也走缓存：每个请求都 OPTIONS，白白多一个 RTT。</li><li>用 <code>application/json</code> 却以为不会预检。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '金三银四软件开发面试必背：计算机网络高频 20 题', url: 'https://www.yeyulingfeng.com/a/525152.html', note: 'Q6「什么是跨域？如何解决」明确列出 CORS/Nginx/JSONP 三种方案' },
+      { title: '前端与网络高频面试题（Front Talk）', url: 'https://front-talk.com/news/YMlhMmWvJd', note: '把同源策略与跨域列入浏览器/网络高频题，常见追问是预检请求' }
+    ],
+    refs: [
+      { title: 'Fetch Standard（WHATWG）· CORS protocol', url: 'https://fetch.spec.whatwg.org/', supports: 'CORS 安全列表请求头的判定（含 128 字节与三种 Content-Type）；预检请求使用 OPTIONS 与 ACR-Method/Headers；CORS check 的逐字节比对与凭据规则' },
+      { title: 'RFC 9110 · HTTP Semantics（Origin 与请求方法语义）', url: 'https://www.rfc-editor.org/rfc/rfc9110.html', supports: '方法语义与幂等性，解释为何非简单方法需要预检' }
+    ]
   }
 ];
 
