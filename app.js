@@ -17,7 +17,8 @@
     '操作系统': '#ff375f',
     '算法': '#6e6e73',
     '系统设计': '#c2410c',
-    '行为面': '#8e8e93'
+    '行为面': '#8e8e93',
+    'AI工程': '#1e40af'
   };
 
   var STORE_KEY = 'interview-blog-mastered-v1';

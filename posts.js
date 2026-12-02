@@ -2113,6 +2113,799 @@ window.INTERVIEW_POSTS = [
       { title: 'Optional (Java Platform SE 8)', url: 'https://docs.oracle.com/javase/8/docs/api/java/util/Optional.html', supports: 'Optional 定义、value-based 特性、of/ofNullable/get/orElse 系列语义' },
       { title: 'Default Methods - The Java Tutorials', url: 'https://docs.oracle.com/javase/tutorial/java/IandI/defaultmethods.html', supports: 'default 方法的动机是接口演进与二进制兼容、冲突处理规则' }
     ]
+  },
+  {
+    id: 'ai-agent-what-is',
+    title: '什么是 AI Agent？和普通 LLM 调用、和 Workflow 有什么区别？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:31',
+    read: 6,
+    hot: true,
+    tags: ['Agent', 'Workflow', '概念'],
+    summary: 'Agent 的本质不是「会调工具」，而是控制权交给模型：Workflow 由代码预定义路径，Agent 由 LLM 动态决定流程和工具使用。能用固定路径解决的就别上 Agent。',
+    sections: [
+      { h: '30 秒速答', html: '<p>Anthropic 在《Building effective agents》里把两者放在同一个大类（agentic systems）下，用一个标准切开：<strong>Workflow 是「LLM 和工具由预定义代码路径编排」，Agent 是「LLM 动态决定自己的流程和工具使用，掌握如何完成任务的控制权」</strong>。</p><p>所以关键不在有没有调用工具、也不在轮数多少，而在<strong>下一步由谁决定</strong>：写死在代码里的是 workflow，由模型临场判断的是 agent。普通 LLM 调用则是单次「输入 → 输出」，没有工具、没有环境反馈、没有循环。</p>' },
+      { h: '展开：三层理解', html: '<ul><li><strong>最简形态</strong>：官方称 augmented LLM——一个加了检索、工具、记忆的模型调用，这是所有 agentic 系统的积木。</li><li><strong>工程形态</strong>：模型 + 工具 + 记忆 + 循环控制，跑在循环里，每一步都从环境取 ground truth（工具结果、代码执行结果）来判断进展，并设置停止条件（例如最大迭代次数）。</li><li><strong>判断边界</strong>：步骤能提前预测、路径可以写死 → workflow；步骤数不可预测、路径无法硬编码 → agent。</li></ul>' },
+      { h: '场景与取舍', html: '<p>官方明确建议：<strong>先找最简单的方案，只在需要时增加复杂度</strong>，甚至可能根本不需要 agentic 系统。原因是 agent 用延迟和成本换任务表现，而且错误会<strong>复合</strong>——一步跑偏，后面全跑偏。对于很多应用，单次 LLM 调用加上检索和少样本示例就够。</p><p>真要上 agent 的场景通常是：开放式问题、步骤数不可预测、且环境允许你信任模型自主决策（官方强调要在沙箱里充分测试并加护栏）。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>生产里到底用哪个？</strong> 常见做法是 workflow 骨架 + 个别节点用 agent：整体路径可控，局部留出自主动决策的空间。</li><li><strong>RAG 算 Agent 吗？</strong> 不算。RAG 是一种检索增强方法，agent 可以用它，但两者不等价。</li><li><strong>多轮对话算 Agent 吗？</strong> 不算。多轮只说明有历史，不说明模型在决定路径。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把「调了工具」当成 agent 的定义，忽略控制权这一层。</li><li>把 CoT（只在脑内推理）当成 agent，它没有动作和环境反馈。</li><li>只讲能力不讲代价：不说停止条件、沙箱、可观测性，落地就会被打回。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Agent 面试问答全集（GitHub）', url: 'https://github.com/caicongyang/ai-agent-demo/blob/main/Agent%E9%9D%A2%E8%AF%95%E9%97%AE%E7%AD%94%E5%85%A8%E9%9B%86.md', note: '公开题集，含「什么是 AI Agent、和传统程序的区别」' },
+      { title: '2026 大厂 AI Agent 高频面试题 Top50', url: 'https://adg.csdn.net/6a86f7a4662f9a54cb9ef3e2.html', note: 'Tools/Workflow/Agent 区分标注字节、阿里、腾讯几乎必出' }
+    ],
+    refs: [
+      { title: 'Anthropic - Building effective agents', url: 'https://www.anthropic.com/engineering/building-effective-agents', supports: 'workflows 与 agents 的定义差异、augmented LLM 是基本积木、建议先找最简方案、agent 用延迟成本换表现且错误会复合' }
+    ]
+  },
+  {
+    id: 'ai-agent-components',
+    title: 'AI Agent 的核心组件有哪些？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:30',
+    read: 5,
+    hot: true,
+    tags: ['Agent', '组件', '工具'],
+    summary: '最小可用集合是四件：模型负责决策、工具负责动作、记忆负责跨轮信息、循环控制负责收口。规划通常不是一个独立模块，而是写在提示词和循环里的策略。',
+    sections: [
+      { h: '30 秒速答', html: '<p>按职责拆四层：</p><ul><li><strong>模型</strong>：理解、推理、决定下一步调什么。</li><li><strong>工具</strong>：动作接口，每个工具要有名字、说明、参数 schema 和真实执行函数。</li><li><strong>记忆</strong>：窗口内的短期上下文 + 窗口外的持久存储。</li><li><strong>循环控制</strong>：最大步数、token 预算、超时、错误处理、终止条件。</li></ul><p>面试里被问「规划器呢」，正确的答法是：规划多数时候不是独立组件，而是提示词里的策略（先规划再执行）或循环里的一种模式，不需要单独立一个「Planner 模块」。</p>' },
+      { h: '展开：官方视角', html: '<p>Anthropic 把基本积木定义成 <strong>augmented LLM</strong>——在模型上叠加检索、工具、记忆，并强调两件事：这些能力要针对具体场景裁剪，且要给模型一个易用、文档清晰的接口。紧接着一句更关键：agent 通常是<strong>「LLM 在循环中基于环境反馈使用工具」</strong>，实现往往很直接，所以<strong>工具集和它的文档设计得好不好，直接决定 agent 能不能用</strong>。</p>' },
+      { h: '场景与取舍', html: '<p>组件齐全不等于可用。真正拉开差距的是三件工程件：<strong>工具描述质量</strong>（描述含糊会让模型选错或填错参数）、<strong>可观测性</strong>（每步的思考、调用、结果都要能回放）、<strong>失败处理</strong>（超时、空结果、格式错误怎么继续）。反过来，工具不是越多越好：工具越多，描述占的上下文越大，误选概率越高。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>记忆存在哪？</strong> 短期放上下文（消息历史/摘要），长期放外部存储，用时检索回注入，别指望模型自己记住。</li><li><strong>工具怎么注册？</strong> 注册表 + JSON Schema，运行时按任务动态加载子集，而不是把全部工具一次性塞给模型。</li><li><strong>少了哪个组件最致命？</strong> 循环控制。没有停止条件的 agent 等于一个会自己烧钱的死循环。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把「记忆」等同于「向量数据库」，忽略窗口内的上下文管理。</li><li>把 Planner 说成必备组件，讲不出它在代码里到底是什么。</li><li>只报组件名，不讲组件之间的数据怎么流。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Agent 面试问答全集（GitHub）', url: 'https://github.com/caicongyang/ai-agent-demo/blob/main/Agent%E9%9D%A2%E8%AF%95%E9%97%AE%E7%AD%94%E5%85%A8%E9%9B%86.md', note: '含「Agent 的核心组件有哪些」一题' },
+      { title: 'Agent 全栈开发面试问答（CSDN）', url: 'https://agent.csdn.net/6a81279e10ee7a33f29b9bd1.html', note: '给出 LLM/Prompt/Memory/Planning/Tool/Reflection 的分层表' }
+    ],
+    refs: [
+      { title: 'Anthropic - Building effective agents', url: 'https://www.anthropic.com/engineering/building-effective-agents', supports: 'augmented LLM 的三类增强（检索/工具/记忆）；agent 是 LLM 在循环中基于环境反馈使用工具；工具集与文档设计至关重要' }
+    ]
+  },
+  {
+    id: 'ai-tools-workflow-agent-copilot',
+    title: 'Tools、Workflow、Agent、Copilot 到底怎么划分？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:29',
+    read: 5,
+    hot: true,
+    tags: ['Workflow', 'Agent', 'Copilot', '架构'],
+    summary: '分界线只有一条：谁决定下一步。工具是被调用的原子能力，Workflow 是代码写死的编排，Agent 由模型动态决定路径，Copilot 由人主导、模型只给建议。',
+    sections: [
+      { h: '30 秒速答', html: '<p>四者不在一个层次上：</p><ul><li><strong>Tool</strong>：原子能力（查库、搜索、发邮件），本身不做决策。</li><li><strong>Workflow</strong>：把多个步骤按<strong>预定义代码路径</strong>编排起来，路径固定。</li><li><strong>Agent</strong>：<strong>由模型动态决定</strong>流程和工具使用，路径不固定。</li><li><strong>Copilot</strong>：人做决策、模型做建议或补全，人始终在环里拍板。</li></ul><p>一句话：Tool 是被调用的，Workflow 是被编排的，Agent 是自主决策的，Copilot 是人机协同的。</p>' },
+      { h: '展开：拿客服场景验证', html: '<p>同一个客服系统可以是四种东西：只提供「查订单」接口 → Tool；「用户问物流就查物流、问退款就走退款」写死分支 → Workflow；让它自己判断该查订单还是该转人工、必要时连续调几个工具 → Agent；坐席写回复、模型给草稿 → Copilot。</p><p>官方的划分标准也在这：workflow 是 LLM 与工具由预定义代码路径编排，agent 是 LLM 动态指挥自己的流程与工具使用。注意官方把两者统称 agentic systems，说明它们是同一个连续谱上的两端，不是互斥的阵营。</p>' },
+      { h: '场景与取舍', html: '<p>选择依据是<strong>路径可预测性 + 出错代价</strong>：路径固定、要求稳定可审计（审批流、单据流转）→ Workflow；步骤数不可预测、需要临场探索 → Agent；决策责任在人（医疗、法务、资金）→ Copilot。生产里最常见的形态是<strong>Workflow 骨架 + 关键节点嵌 Agent</strong>：主干可控，局部灵活。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>Workflow 是不是就落后？</strong> 不是。官方明确 workflow 在定义良好的任务上提供可预测性和一致性，agent 才用灵活性和模型决策换这两样。</li><li><strong>Agent 能不能退化成 Workflow？</strong> 能，而且经常应该退化——把稳定下来的路径固化成 workflow，成本立刻降一个量级。</li><li><strong>Copilot 和 Agent 的界线？</strong> 谁承担后果。人拍板的是 Copilot，模型自己执行的是 Agent。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把三者当同义词，答不出区别就堆名词。</li><li>默认「越自主越高级」，忽略成本、可审计性和错误复合。</li><li>把「用了 LangChain」当成用了 Agent，框架和架构层次不是一回事。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '2026 大厂 AI Agent 高频面试题 Top50', url: 'https://adg.csdn.net/6a86f7a4662f9a54cb9ef3e2.html', note: 'Tools/Workflow/Agent 三者区别，标注字节、阿里、腾讯几乎必出' },
+      { title: 'Agent 全栈开发面试问答（CSDN）', url: 'https://agent.csdn.net/6a81279e10ee7a33f29b9bd1.html', note: '按「谁定下一步」给出 Workflow/Agent/Copilot 对照表' }
+    ],
+    refs: [
+      { title: 'Anthropic - Building effective agents', url: 'https://www.anthropic.com/engineering/building-effective-agents', supports: 'workflows 与 agents 的官方定义；workflow 提供可预测性与一致性、agent 适合需要灵活性与模型决策的场景；以 prompt chaining 为例说明预定义编排模式' }
+    ]
+  },
+  {
+    id: 'ai-agent-vs-function-calling',
+    title: 'Agent 一定要多轮工具调用吗？Function Calling 就等于 Agent 吗？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:28',
+    read: 5,
+    hot: false,
+    tags: ['Function Calling', 'Agent', '概念'],
+    summary: '两问都不成立。判据是「谁决定下一步」而不是调用次数；Function Calling 只是动作接口——模型输出调用意图，代码执行，它可以服务 Agent，也可以只是 Workflow 里的一步。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>不一定多轮</strong>：一次调用也可能是 agent，只要这次调用是模型自己判断「该调这个工具、然后收工」。反过来，固定跑五轮的流程仍然是 workflow。</p><p><strong>Function Calling 不等于 Agent</strong>：官方描述得很清楚——模型根据你给的函数生成调用和结构化参数，<strong>由你的应用执行函数并把结果返回给模型</strong>。它解决的是「怎么把自然语言意图变成结构化调用」，不解决规划、记忆、停止条件、错误恢复。</p>' },
+      { h: '展开：三步链路', html: '<p>官方文档把 function calling 拆成三步：<br>① 带上工具定义和用户输入调用模型；<br>② 用模型返回的 <code>tool_calls</code>（含 name、arguments、id）去真正执行你的函数；<br>③ 再把函数结果作为 <code>tool</code> 消息回填，二次调用模型拿最终答复。</p><p>这条链路本身就是需要工程化的地方：参数是模型生成的 JSON，要校验；工具可能超时或返回空；多个无依赖的调用可以并行发出去。官方也说明并行调用是为了减少往返、提升性能。</p>' },
+      { h: '场景与取舍', html: '<p>只有单个应用、只调自家几个函数时，直接上 function calling 最省事，链路清晰好调试。当工具要被多个客户端复用、或工具数量和类型爆炸时，才值得引入 MCP 这类标准化接入层。把「要不要上协议」和「要不要上 agent」分开判断，是两个正交的决策。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>Function Calling 就等于 Agent 吗？</strong> 不等于。它是 agent 的动作接口之一，agent 还需要规划、状态、停止条件和错误恢复。</li><li><strong>模型到底执行了函数吗？</strong> 没有。模型只产出调用指令，执行永远在你的代码里，这也正是权限控制该放的位置。</li><li><strong>并行调用什么时候能并发？</strong> 看工具之间有没有依赖；无依赖并发，有依赖必须串行等上一步结果。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「模型自己调了接口」，把执行主体搞错。</li><li>用正则去抠模型输出的调用参数，而不是用原生结构化调用。</li><li>把「多轮」当 agent 的判据，答不出控制权这一层。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Agent 面试速成清单（MCP 技术社区）', url: 'https://mcp.csdn.net/6a2e2bce662f9a54cb7eafc5.html', note: '明确列出「Agent 一定要多轮工具调用吗」「Function calling 就等于 Agent 吗」两问' },
+      { title: '2026 大厂 AI Agent 工程化面试 12 道真题', url: 'https://15386.cn/a/471652.html', note: '强调模型只产指令、代码才执行这一层' }
+    ],
+    refs: [
+      { title: 'Microsoft Learn - How to use function calling', url: 'https://learn.microsoft.com/en-us/azure/ai-services/openai/how-to/function-calling', supports: '模型生成函数调用与结构化参数、由应用执行并把结果返回模型的表述；三步流程；并行函数调用可减少往返并提升性能' }
+    ]
+  },
+  {
+    id: 'ai-react-paradigm',
+    title: '什么是 ReAct 范式？Thought / Action / Observation 循环怎么走？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:27',
+    read: 7,
+    hot: true,
+    tags: ['ReAct', 'Agent', '推理'],
+    summary: 'ReAct 让模型交错产出「推理轨迹」和「动作」：推理负责更新计划和处理异常，动作负责向外部取信息。循环是 Thought → Action → Observation → 再 Thought，直到能回答或触发停止条件。',
+    sections: [
+      { h: '30 秒速答', html: '<p>ReAct = Reasoning + Acting，来自 2022 年的论文《ReAct: Synergizing Reasoning and Acting in Language Models》。核心是让模型<strong>交错生成推理轨迹和任务动作</strong>：推理轨迹帮它归纳、跟踪、更新行动计划并处理异常；动作让它接触知识库或环境拿到新信息。</p><p>工程上的循环就是三步转圈：<strong>Thought</strong>（现在缺什么、下一步做什么）→ <strong>Action</strong>（调哪个工具、什么参数）→ <strong>Observation</strong>（工具返回什么）→ 再 Thought 判断够了没有。</p>' },
+      { h: '展开：论文证据', html: '<p>论文在 HotpotQA 和 Fever 上验证：ReAct 通过与一个简单的 Wikipedia API 交互，<strong>缓解了 CoT 里常见的幻觉和错误传播</strong>，并生成比纯推理更可解释的解题轨迹。在两个交互式决策基准上，只给一两个示例的情况下，ReAct 相对模仿学习和强化学习方法的绝对成功率分别高出 <strong>34%（ALFWorld）和 10%（WebShop）</strong>。</p><p>要背下来的因果链：推理让行动有方向，行动让推理有事实依据——这正是它能压住幻觉的原因。</p>' },
+      { h: '场景与取舍', html: '<p>适合：需要外部事实、需要多步探索、单次回答拿不准的任务（检索问答、故障排查、多源核实）。不适合：一次检索就能答的问题——多绕几轮只是把延迟和 token 翻倍。</p><p>代价要说清楚：步数线性增长带来成本增长，长任务容易跑偏，所以必须配最大步数和预算上限；工具返回的 Observation 往往是噪声大户，要做截断或摘要。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>和 CoT 的区别？</strong> CoT 只在模型脑内推，不与外部交互；ReAct 中间会<strong>真的调工具</strong>，用外部结果纠正推理。</li><li><strong>Observation 怎么回填？</strong> 作为工具结果消息回填，并明确标注来源是工具而非模型自己说的，避免模型把自己的话当事实。</li><li><strong>ReAct 是框架吗？</strong> 不是，它是一种提示与循环范式，LangChain、LangGraph 之类才是实现载体。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 ReAct 讲成「想一想再做」，丢掉 Observation 这一环，那就退化成 CoT 了。</li><li>只说优点不说跑偏和成本。</li><li>不设停止条件，把「模型会自己停」当默认行为。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Agent 面试问答全集（GitHub）', url: 'https://github.com/caicongyang/ai-agent-demo/blob/main/Agent%E9%9D%A2%E8%AF%95%E9%97%AE%E7%AD%94%E5%85%A8%E9%9B%86.md', note: '含「什么是 ReAct 范式、工作原理、优缺点」' },
+      { title: 'AI Agent 开发岗面经', url: 'http://www.sheratonhq.com/news/67970', note: '提到面试常要求讲清 Thought/Action/Observation，甚至手写简易 ReAct 循环' }
+    ],
+    refs: [
+      { title: 'ReAct: Synergizing Reasoning and Acting in Language Models (arXiv 2210.03629)', url: 'https://arxiv.org/abs/2210.03629', supports: '交错生成推理轨迹与动作；推理帮助归纳跟踪更新计划与处理异常；HotpotQA/Fever 上缓解幻觉与错误传播；ALFWorld +34%、WebShop +10% 绝对成功率' }
+    ]
+  },
+  {
+    id: 'ai-react-plan-reflexion',
+    title: 'ReAct、Plan-and-Execute、Reflexion 怎么选？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:26',
+    read: 6,
+    hot: true,
+    tags: ['ReAct', 'Plan-and-Execute', 'Reflexion', '选型'],
+    summary: 'ReAct 走一步看一步，灵活但长任务易跑偏；Plan-and-Execute 先出完整计划再执行，省重复推理但计划错要重规划；Reflexion 用语言反馈做自我反思，写进记忆供下次尝试，不更新权重。',
+    sections: [
+      { h: '30 秒速答', html: '<ul><li><strong>ReAct</strong>：每步都重新决策，灵活、可纠错，代价是重复推理多、长任务容易偏。</li><li><strong>Plan-and-Execute</strong>：先产出完整计划，再逐步执行，减少重复规划开销；风险是计划一旦错，后面全错，需要重规划机制。</li><li><strong>Reflexion</strong>：执行后根据反馈写一段反思，存进记忆，下次尝试时带着反思再做；<strong>不改模型权重</strong>。</li></ul><p>选择看两点：任务路径能不能提前分解，以及有没有可用的反馈信号。</p>' },
+      { h: '展开：Reflexion 到底做了什么', html: '<p>论文原话是：不通过更新权重，而是通过<strong>语言反馈（linguistic feedback）</strong>来强化 agent——agent 对任务反馈信号做语言层面的反思，把反思文本维护在一个<strong>情景记忆缓冲（episodic memory buffer）</strong>里，从而在后续尝试中做出更好的决策。它支持标量或自由文本、外部或内部模拟等多种反馈来源。</p><p>论文报告的典型数字：在 HumanEval 上达到 <strong>91% pass@1</strong>，而当时 GPT-4 是 80%。这类提升的前提是有明确反馈（单测过没过），没有反馈信号时反思就是自说自话。</p>' },
+      { h: '场景与取舍', html: '<p>探索性任务、工具多且不确定该用哪个 → ReAct。步骤可以提前拆清（写报告、批量处理）→ Plan-and-Execute，省掉每步重新规划的 token。可重复试错且有客观反馈（跑测试、跑环境）→ Reflexion。</p><p>生产里很少纯用一种：常见是<strong>计划层用 Plan-and-Execute 定框架，执行层用 ReAct 灵活走，失败了才触发一次反思</strong>，并给反思设上限，否则会陷入「反思—重试—再反思」的死循环。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>Reflexion 算微调吗？</strong> 不算。它不动权重，改的是上下文里的反思文本。</li><li><strong>反思几次够？</strong> 必须有上限和熔断：连续 N 次没有新信息就终止，改走降级或转人工。</li><li><strong>Plan-and-Execute 的计划错了怎么办？</strong> 要有重规划触发条件（执行结果与预期偏差、连续失败），否则就是一路错到底。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 Reflexion 说成「强化学习训练」，它恰恰是不训练。</li><li>只背三者名字，说不出各自失败模式。</li><li>忽略混合使用才是主流答案。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '2026 大厂 AI Agent 高频面试题 Top50', url: 'https://adg.csdn.net/6a86f7a4662f9a54cb9ef3e2.html', note: '含「ReAct、Plan-and-Execute、Reflexion 怎么选」，标注字节/阿里' },
+      { title: '2026 大模型智能体面试指南（CSDN）', url: 'https://blog.csdn.net/weixin_30558697/article/details/168503174', note: '给出三种范式的对比与适用场景' }
+    ],
+    refs: [
+      { title: 'Reflexion: Language Agents with Verbal Reinforcement Learning (arXiv 2303.11366)', url: 'https://arxiv.org/abs/2303.11366', supports: '通过语言反馈而非更新权重强化 agent；反思文本存入情景记忆缓冲；支持多种反馈来源；HumanEval 91% pass@1 对比 GPT-4 80%' },
+      { title: 'ReAct (arXiv 2210.03629)', url: 'https://arxiv.org/abs/2210.03629', supports: 'ReAct 的交错推理-动作机制与适用任务类型' }
+    ]
+  },
+  {
+    id: 'ai-agent-loop-prevention',
+    title: 'Agent 死循环了怎么办？检测和恢复怎么做？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:25',
+    read: 6,
+    hot: true,
+    tags: ['死循环', '稳定性', '工程化'],
+    summary: '先能识别三种典型循环，再用三层闸门兜住：最大步数与 token 预算、最近 N 步动作指纹去重、无新信息判据。恢复分档：提示换路 → 压缩上下文重启 → 降级或转人工。',
+    sections: [
+      { h: '30 秒速答', html: '<p>三种典型形态：<strong>同工具同参数反复调</strong>、<strong>A 的结果喂给 B、B 的结果又喂回 A</strong>、<strong>一直自我反思但从不执行动作</strong>。</p><p>三层闸门：① 硬上限（最大步数、token 预算、单工具超时）；② 行为指纹去重（最近 N 步的「工具名 + 参数」是否重复且无新信息）；③ 进度判据（本轮是否产生了新的有效信息）。</p><p>恢复分三档：轻→ 插一条提示让它换思路；中→ 压缩上下文摘要后重启循环；重→ 降级为普通问答或转人工。</p>' },
+      { h: '展开：官方怎么收口', html: '<p>Anthropic 描述 agent 时明确提到：任务通常在完成时终止，但<strong>也常设置停止条件（例如最大迭代次数）来保持控制</strong>。这不是可选项，是 agent 定义的组成部分。</p><p>另一个官方细节很能说明「预算要显式写进提示词」：在多 agent 研究系统里，早期版本会为一个简单问题<strong>开出 50 个子 agent</strong>、无休止地搜不存在的来源。他们的解法不是加更多代码判断，而是把「简单事实查找 1 个 agent、3–10 次工具调用；复杂研究 10 个以上子 agent」这类<strong>投入规则写进提示词</strong>。</p>' },
+      { h: '场景与取舍', html: '<p>闸门要分层，因为代价不同：硬上限最便宜但最粗暴（会砍掉本来能成功的长任务）；指纹去重更精准但需要记录动作历史；进度判据最贴近本质，但「有没有新信息」本身要靠规则或小模型判断，成本最高。</p><p>顺序上先便宜后贵：先看预算，再看重复，最后才上判据模型。另外要区分「模型笨」和「工具不给信息」——多数循环是工具返回空、返回格式不可用、或工具描述含糊导致模型反复试，改工具比改提示词有效。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>只设最大轮次够不够？</strong> 不够。有的任务轮次少但每轮塞进巨大上下文，token 早就爆了，必须同时设 token 预算。</li><li><strong>反思失败几次要停？</strong> 设熔断：连续若干次反思后仍无进展就终止，返回兜底结果并记日志，不能无限反思。</li><li><strong>怎么让循环可观测？</strong> 每步记录思考、工具名、参数、结果摘要、耗时和 token，出问题能回放。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只答「加个最大轮数」就结束，忽略 token、超时、重复检测。</li><li>把死循环全归因于模型能力，不去查工具返回质量。</li><li>没有降级路径：一旦熔断就抛异常给用户，而不是给一个可用的兜底答复。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '2026 大厂 AI Agent 高频面试题 Top50', url: 'https://adg.csdn.net/6a86f7a4662f9a54cb9ef3e2.html', note: '含「Agent 死循环了怎么办，检测和恢复策略」，标注字节/阿里/蚂蚁' },
+      { title: 'Agent 开发岗面试实录', url: 'http://rexai.top/posts/2026-11-09-agent-interview', note: '给出 JSON 校验层、最大轮次硬退出、幂等键等工程做法' }
+    ],
+    refs: [
+      { title: 'Anthropic - Building effective agents', url: 'https://www.anthropic.com/engineering/building-effective-agents', supports: 'agent 常在完成时终止，但也常设置停止条件（如最大迭代次数）来保持控制' },
+      { title: 'Anthropic - How we built our multi-agent research system', url: 'https://www.anthropic.com/engineering/multi-agent-research-system', supports: '早期 agent 为简单查询生成 50 个子 agent 的失败模式；用提示词中的投入规则约束 effort' }
+    ]
+  },
+  {
+    id: 'ai-handwrite-react-loop',
+    title: '手写一个可中断的 ReAct 循环（代码题）',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:24',
+    read: 7,
+    hot: false,
+    tags: ['ReAct', '代码题', '状态机'],
+    summary: '最小实现就六件事：状态、工具注册表、一次模型调用、解析调用意图、执行并回填、终止判断。加分的四件：参数校验、结果截断、异常兜底、可在工具调用前挂起。',
+    sections: [
+      { h: '30 秒速答', html: '<p>面试写伪代码，把边界写出来比把代码写长更重要：</p><pre><code>state = { messages: [user], steps: 0, budget: N }\nwhile state.steps &lt; MAX_STEPS and state.budget &gt; 0:\n    resp = llm(messages=state.messages, tools=registry.schemas)\n    if not resp.tool_calls:\n        return resp.text                 # 模型认为可以答了\n    for call in resp.tool_calls:\n        args = validate(call.name, call.arguments)   # schema 校验\n        if args is None:\n            append(tool_result(call.id, "invalid_args"))\n            continue\n        if needs_approval(call):         # 高危操作挂起\n            checkpoint(state); return PENDING\n        try:\n            out = registry.run(call.name, args)\n        except Exception as e:\n            out = f"tool_error: {e}"\n        append(tool_result(call.id, truncate(out)))\n    state.steps += 1\nreturn fallback_answer(state)            # 超预算兜底</code></pre>' },
+      { h: '展开：每行在防什么', html: '<ul><li><code>MAX_STEPS</code> / <code>budget</code>：防死循环和成本失控，官方也把最大迭代次数列为标准停止条件。</li><li><code>validate</code>：模型生成的参数是不可信输入，类型、必填、枚举都要在代码里校验。</li><li><code>truncate</code>：工具结果常常是上下文膨胀的主因，先截断再摘要。</li><li><code>checkpoint</code>：高危动作（写库、转账、发邮件）前落盘，人工批准后从断点继续。</li><li><code>fallback</code>：熔断后要给可用答复，而不是抛异常。</li></ul>' },
+      { h: '场景与取舍', html: '<p>手写适合理解机制和极轻量场景。要持久化、要断点恢复、要人工介入、要时间旅行式回放时，直接用 LangGraph 这类 runtime 更划算——它把这些做成了基础设施：checkpointer 存每步状态，interrupt 暂停等人，store 存跨会话记忆。</p><p>但面试的加分点恰恰是：你知道这些能力背后是什么，而不是只会调 API。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>history 会不会无限长？</strong> 会，所以要有滑动窗口或摘要压缩，工具大输出只留关键字段。</li><li><strong>怎么支持人工审批？</strong> 在执行前持久化状态并返回挂起标记，批准后用同一个 thread 恢复。</li><li><strong>并行调用怎么加？</strong> 无依赖的 tool_calls 并发执行，结果按 id 对应回填。</li></ul>' },
+      { h: '易错点', html: '<ul><li>写成死循环：没有终止条件，或终止条件只看轮数不看预算。</li><li>把工具异常直接抛出循环，导致整轮失败。</li><li>把模型输出当可信数据直接拼进 SQL 或命令。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'AI Agent 开发岗面经', url: 'http://www.sheratonhq.com/news/67970', note: '提到面试官会让手写简易 ReAct 循环' },
+      { title: '2026 大模型智能体面试指南（CSDN）', url: 'https://blog.csdn.net/weixin_30558697/article/details/168503174', note: '给出可中断 ReAct 循环示例，强调白名单、截断、恢复' }
+    ],
+    refs: [
+      { title: 'Anthropic - Building effective agents', url: 'https://www.anthropic.com/engineering/building-effective-agents', supports: 'agent 是 LLM 在循环中基于环境反馈使用工具；常用停止条件（如最大迭代次数）' },
+      { title: 'LangGraph - Persistence', url: 'https://docs.langchain.com/oss/python/langgraph/persistence', supports: 'checkpointer 按 thread 保存图状态、支持断点恢复与 human-in-the-loop' }
+    ]
+  },
+  {
+    id: 'ai-function-calling-principle',
+    title: 'Function Calling 的原理是什么？模型真的执行了函数吗？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:23',
+    read: 6,
+    hot: true,
+    tags: ['Function Calling', '工具调用', '原理'],
+    summary: '模型不执行函数，只产出「调用意图 + 结构化参数」，执行永远在你的应用里。这条链路是三步往返：带工具定义请求 → 用 tool_calls 执行 → 结果回填再请求。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>模型没有执行任何函数</strong>。官方原话是：模型根据你指定的函数生成函数调用和结构化参数，<strong>由你的应用执行函数并把结果返回给模型</strong>，所以动作始终在你自己手里。</p><p>链路三步：① 带 <code>tools</code> 定义和用户输入请求模型；② 模型返回 <code>tool_calls</code>（函数名 + JSON 参数 + id），你的代码去执行；③ 把结果以 <code>tool</code> 消息按 id 回填，再次请求模型拿最终答复。</p>' },
+      { h: '展开：为什么它比正则抠文本靠谱', html: '<p>早期做法是让模型输出特定格式文本，再用正则去抠工具名和参数。问题很明显：格式稍微一变就解析失败，模型加了句解释就崩。Function Calling 是模型<strong>原生输出结构化调用</strong>，可靠性高得多，并且支持一次返回多个调用（并行）。</p><p>但结构化不等于正确：参数仍然可能缺字段、类型错、编造不存在的枚举值。所以真正的工程点在于<strong>参数校验层</strong>：JSON Schema 校验、必填检查、取值范围与白名单，校验不过就把错误信息回填让模型重试，而不是直接执行。</p>' },
+      { h: '场景与取舍', html: '<p>并行调用是性能关键：无依赖的调用可以一起发出去，减少往返次数；有依赖的必须串行，等上一个结果再决定下一个。反过来，工具描述写得含糊会让模型选错工具或漏填参数，<strong>工具描述本身就是提示词工程</strong>。</p><p>还有一个常被忽略的取舍：工具越多，schema 占的上下文越大、误选率越高。按任务类型动态加载工具子集，往往比一次给几十个工具效果更好。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>如何强制走某个工具？</strong> 用 tool_choice 指定具体工具；也可以设为 none 强制它先给用户回话。</li><li><strong>怎么防止它乱调？</strong> 权限在代码层做：只读/读写分级、高危操作人工审批、服务账号最小权限。</li><li><strong>模型幻觉出一个不存在的工具怎么办？</strong> 注册表里查不到就回填错误，绝不动态执行任意函数名。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「模型帮我调了接口」——执行主体错，后面权限设计就全错。</li><li>不做参数校验，直接把模型给的参数拼进 SQL 或 shell。</li><li>把 function calling 当成 agent 的全部，忽略规划、状态和停止条件。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '2026 大厂 AI Agent 工程化面试 12 道真题', url: 'https://15386.cn/a/471652.html', note: '逐题拆解 function calling 四步链路，指出「模型只产指令、代码才执行」是最大坑' },
+      { title: 'AI Agent 开发岗面经', url: 'http://www.sheratonhq.com/news/67970', note: '含「模型一定能正确调用工具吗、失败场景有哪些」' }
+    ],
+    refs: [
+      { title: 'Microsoft Learn - How to use function calling', url: 'https://learn.microsoft.com/en-us/azure/ai-services/openai/how-to/function-calling', supports: '模型生成函数调用与结构化参数、由应用执行并返回结果的原文；三步流程；并行函数调用减少往返' }
+    ]
+  },
+  {
+    id: 'ai-tool-call-failure',
+    title: '模型工具调用会怎么失败？怎么兜底？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:22',
+    read: 6,
+    hot: true,
+    tags: ['工具调用', '容错', '工程化'],
+    summary: '失败分四类：格式不对、参数不可用、该调不调/不该调乱调、结果塞不下。对策是四层：输出校验重试、参数 schema 校验、提示词与工具描述约束、结果截断加兜底。',
+    sections: [
+      { h: '30 秒速答', html: '<p>把失败分成四类，一类一策：</p><ul><li><strong>格式失败</strong>：没输出规定结构、夹杂自然语言 → 结构化输出 + JSON 解析失败重试。</li><li><strong>参数失败</strong>：缺字段、类型错、枚举编造 → schema 校验，错误回填让它补。</li><li><strong>决策失败</strong>：该调不调、不该调乱调、选错工具 → 工具描述写清用途与边界，给少样本示例。</li><li><strong>结果失败</strong>：工具超时、返回空、返回太大 → 超时与重试、空结果显式告知、截断加摘要。</li></ul><p>兜底顺序：能重试就重试 → 不能重试就降级（换成通用回答或转人工）→ 全程留日志。</p>' },
+      { h: '展开：错误要回填，不要吞掉', html: '<p>关键设计点：把失败信息<strong>当 Observation 回填给模型</strong>，而不是在代码里静默吞掉。比如参数校验失败，回填「缺少 location 字段，必填」，模型下一轮大概率能补上；如果直接抛异常，这一轮就废了。</p><p>反过来，不能把底层异常原文直接抛给模型——里面有内部路径、SQL、堆栈，既浪费 token 又泄露信息。要做一层「对外错误语义」的映射。</p>' },
+      { h: '场景与取舍', html: '<p>重试要有上限和退避，否则模型会在一个永远失败的工具上打转，直接变成死循环。写操作要加幂等：同一个请求重复执行不能产生两笔订单，通常用幂等键 + 唯一约束或乐观锁，而不是靠模型「记住别重复」。</p><p>读操作可以激进重试，写操作要谨慎——这条不对称是设计原则，不是实现细节。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么减少选错工具？</strong> 工具名和描述要能区分开，别有两个功能重叠的工具；必要时在描述里写「什么时候不要用我」。</li><li><strong>工具返回太长怎么办？</strong> 分页、字段裁剪、摘要，只把回答问题需要的字段回填。</li><li><strong>怎么发现工具在退化？</strong> 按工具统计调用成功率、参数校验失败率、平均耗时，异常上升就是提示词或工具改动出了问题。</li></ul>' },
+      { h: '易错点', html: '<ul><li>用 try/except 吞掉工具异常，模型以为成功了继续往下编。</li><li>无限重试，没有退避和上限。</li><li>把原始堆栈回填给模型，既不安全又干扰推理。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'AI Agent 开发岗面经', url: 'http://www.sheratonhq.com/news/67970', note: '列出模型工具调用失败的五类场景与对应处理' },
+      { title: 'Agent 开发岗面试实录', url: 'http://rexai.top/posts/2026-11-09-agent-interview', note: '给出 JSON 校验层、幂等键、最大轮次硬退出的具体做法' }
+    ],
+    refs: [
+      { title: 'Microsoft Learn - How to use function calling', url: 'https://learn.microsoft.com/en-us/azure/ai-services/openai/how-to/function-calling', supports: 'tool_calls 结构与 tool_call_id 回填机制、并行调用、tool_choice 控制调用行为' },
+      { title: 'OWASP - LLM01:2025 Prompt Injection', url: 'https://genai.owasp.org/llmrisk/llm01-prompt-injection/', supports: '输入输出过滤、定义并校验预期输出格式、最小权限与高危操作人工审批' }
+    ]
+  },
+  {
+    id: 'ai-mcp-what-is',
+    title: 'MCP 是什么？解决什么问题？和 Function Calling、Skills 什么关系？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:21',
+    read: 6,
+    hot: true,
+    tags: ['MCP', 'Function Calling', '协议'],
+    summary: 'MCP 是模型上下文协议，解决「工具接入的标准化」：工具写一次、任何支持 MCP 的客户端都能发现并使用。它建立在 function calling 之上，不替代它。',
+    sections: [
+      { h: '30 秒速答', html: '<p>MCP（Model Context Protocol）是一个<strong>开放协议</strong>，用来把工具、资源和提示模板以统一方式暴露给 AI 应用。它解决的是 <strong>M×N 的集成问题</strong>：没有标准时，每个应用要为自己接的每个工具写一套适配；有了标准，工具封装成一个 server，任何兼容的 client 都能发现并调用。</p><p>和 function calling 的关系是<strong>分层而不是替代</strong>：function calling 是模型「输出调用意图」的能力；MCP 是这些能力「怎么被标准化地发现和连上」。模型仍然通过工具调用来请求执行。</p>' },
+      { h: '展开：MCP 的三类原语与角色', html: '<p>官方架构里角色是 host / client / server：host 是 AI 应用（如 IDE、桌面客户端），它为每个 server 建一个 client，client 与 server 维持独立连接。协议分两层：数据层定义基于 JSON-RPC 的通信（能力与版本发现、tools/resources/prompts 等原语），传输层定义消息怎么走。</p><p>Server 侧提供三类东西：<strong>tools</strong>（可执行动作）、<strong>resources</strong>（可读上下文数据）、<strong>prompts</strong>（交互模板）。这也是它比 function calling 更完整的地方——不只是动作，还有数据和模板。</p>' },
+      { h: '场景与取舍', html: '<p>什么时候值得上 MCP：同一个能力要被多个客户端复用（IDE、内部机器人、自研平台都要查同一个库）；工具数量和类型多到需要解耦维护；希望工具由专门团队维护、上层应用只做消费。</p><p>什么时候不必：单个应用调自家几个函数，直接 function calling 更简单、链路更短、少一层故障点。把「要不要协议」当成独立决策，别为了架构好看硬加一层。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>MCP 会取代 function calling 吗？</strong> 不会。MCP 的工具最终还是通过模型的工具调用被请求执行，只是发现和连接被标准化了。</li><li><strong>Skills 和 MCP 什么关系？</strong> 不在同一层：Skills 更像把「一组工具 + 流程 + 提示词」打包成可复用能力单元，MCP 负责标准化连接。</li><li><strong>安全上要注意什么？</strong> 暴露强能力必须做鉴权和权限分级，并且只信任已声明的 server；工具描述本身也可能被注入。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「MCP 就是标准化的 function calling」，把两者说成同一层。</li><li>只讲好处不讲多一层带来的延迟和运维成本。</li><li>接入第三方 server 不做权限控制，等于把内部系统裸奔。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MCP 面试全解析', url: 'http://www.sheratonhq.com/news/178408', note: '把「MCP 和 Function Calling 有什么区别」列为几乎每场必问' },
+      { title: '2026 大厂 AI Agent 工程化面试 12 道真题', url: 'https://15386.cn/a/471652.html', note: '含 MCP 是什么、与 Skills/Function Calling 的协作关系' },
+      { title: 'Agent 面试速成清单（MCP 技术社区）', url: 'https://mcp.csdn.net/6a2e2bce662f9a54cb7eafc5.html', note: '明确指出 MCP 不会取代 function calling，两者层级不同' }
+    ],
+    refs: [
+      { title: 'MCP - Architecture overview（官方文档）', url: 'https://modelcontextprotocol.io/docs/learn/architecture', supports: 'host/client/server 角色划分；数据层基于 JSON-RPC；tools/resources/prompts 三类 server 原语；传输层 stdio 与 Streamable HTTP' },
+      { title: 'Anthropic - Building effective agents', url: 'https://www.anthropic.com/engineering/building-effective-agents', supports: 'MCP 作为把第三方工具接入模型增强能力的一种实现方式' }
+    ]
+  },
+  {
+    id: 'ai-mcp-protocol-transport',
+    title: 'MCP 基于什么协议？有哪几种传输方式？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:20',
+    read: 5,
+    hot: false,
+    tags: ['MCP', 'JSON-RPC', '传输层'],
+    summary: '数据层是 JSON-RPC 2.0；传输层两种：本地用 stdio（子进程管道，无网络开销），远程用 Streamable HTTP（POST + 可选 SSE 流式，支持标准 HTTP 鉴权）。',
+    sections: [
+      { h: '30 秒速答', html: '<p>MCP 分两层：</p><ul><li><strong>数据层</strong>：基于 <strong>JSON-RPC 2.0</strong>，定义消息结构、能力与版本发现、tools/resources/prompts 等原语。</li><li><strong>传输层</strong>：<strong>stdio</strong> 用于同机子进程通信（标准输入输出，无网络开销）；<strong>Streamable HTTP</strong> 用于远程（客户端到服务端用 HTTP POST，可选 SSE 做流式），支持 bearer token、API key 等标准 HTTP 鉴权，官方推荐用 OAuth 获取令牌。</li></ul><p>两层解耦的好处：同一套 JSON-RPC 消息格式，换传输方式不用改协议语义。</p>' },
+      { h: '展开：为什么是这两个传输', html: '<p>stdio 的定位很实际：本地工具的 Server 由客户端以子进程方式拉起，读写标准输入输出即可，免部署、启停方便，适合本机文件和命令类工具。缺点是只能同机，不适合跨机器调用。</p><p>Streamable HTTP 解决远程场景：服务端独立部署，多个客户端共享；流式用于长任务持续输出进度。官方文档还提到远程场景要加鉴权，通常用 OAuth，让用户显式授权访问自己的数据。</p>' },
+      { h: '场景与取舍', html: '<p>选型看部署形态：桌面端/IDE 插件接本地能力 → stdio；企业内部共享服务、多客户端复用 → Streamable HTTP。远程方案多出来的不只是部署，还有鉴权、多租户隔离、限流和审计，这些在本地模式里往往被跳过，但一旦暴露给网络就必须补上。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么不用纯 SSE？</strong> 官方现版本的传输是 Streamable HTTP，SSE 作为其可选的流式手段，而不是独立的旧式传输。</li><li><strong>stdio 模式怎么做权限？</strong> 靠进程本身的权限边界 + 工具级白名单，不能依赖网络鉴权。</li><li><strong>怎么做服务发现？</strong> 客户端通过协议层的能力与版本发现请求拿到 server 支持的能力与身份。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说 MCP 用 HTTP + SSE 就完了，漏掉 JSON-RPC 2.0 这一层。</li><li>把 stdio 当成「本地 HTTP」。</li><li>讲远程部署不提鉴权与多租户，安全性直接扣分。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MCP 面试全解析', url: 'http://www.sheratonhq.com/news/178408', note: '把「MCP 的传输方式有哪些」列为高频考点，讲 stdio 与 HTTP 流式' },
+      { title: 'MCP / A2A / Function Calling 对比', url: 'https://www.masterclassbuddy.com/compare/mcp-a2a-function-calling', note: '提到本地常用 stdio、远程用 Streamable HTTP 并加 OAuth 鉴权' }
+    ],
+    refs: [
+      { title: 'MCP - Architecture overview（官方文档）', url: 'https://modelcontextprotocol.io/docs/learn/architecture', supports: '数据层基于 JSON-RPC 2.0；stdio 用于同机进程通信、无网络开销；Streamable HTTP 用 POST 加可选 SSE，支持 HTTP 鉴权并推荐 OAuth' }
+    ]
+  },
+  {
+    id: 'ai-mcp-vs-a2a',
+    title: 'MCP 和 A2A 有什么区别？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:19',
+    read: 5,
+    hot: false,
+    tags: ['MCP', 'A2A', '协议'],
+    summary: '连接的双方不同：MCP 连的是「Agent 与工具、数据」，A2A 连的是「Agent 与其他 Agent」。两者互补，真实架构里经常同时出现。',
+    sections: [
+      { h: '30 秒速答', html: '<p>官方 A2A 文档一句话讲清了分工：<strong>MCP 把 agent 连到工具和数据，A2A 把 agent 连到其他 agent</strong>，并明确「两个都用」。</p><p>所以不是替代关系：MCP 解决「我有什么能力可用」，A2A 解决「谁能帮我干活」。一个旅行 agent 用 MCP 接机票和酒店接口，用 A2A 把签证核查委派给合作方的 agent，这就是典型组合。</p>' },
+      { h: '展开：各自解决什么', html: '<p><strong>MCP</strong> 的核心是工具接入标准化：一次封装 server，多个客户端可发现和消费，减少 M×N 适配。它假设调用方是 AI 应用，被调方是工具/数据源。</p><p><strong>A2A</strong> 的核心是<strong>跨 agent 互操作</strong>：不同平台、不同厂商构建的 agent 之间要能互相发现、委派任务、交换消息。官方强调的关键特性是「不透明」——协作时不需要共享内部记忆、工具或私有逻辑，这对跨组织场景很重要。</p>' },
+      { h: '场景与取舍', html: '<p>单 agent 应用不需要 A2A，引进来只是多一层复杂度。真正需要 A2A 的是：企业内部有多个独立演进的 agent 系统要协作；跨组织、不能共享内部实现；在做 agent 平台或中间件，要兼容多厂商能力。</p><p>换来的代价是协调复杂度：任务边界、超时、幂等、鉴权都要在协议之上再约定一层，这些不会因为有了协议就自动消失。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>两者会冲突吗？</strong> 不会。它们连接的对象不同，可以同时出现在一个架构里。</li><li><strong>A2A 里 agent 怎么被发现？</strong> 通过发布自己的能力描述（Agent Card），声明技能、端点、支持的输入输出类型和鉴权要求。</li><li><strong>协议能解决协调问题吗？</strong> 只能解决「怎么通信」，解决不了「谁该负责、失败了谁重试」，后者是架构设计。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 MCP 和 A2A 当成竞争标准，二选一。</li><li>以为上了 A2A 就能自动多 agent 协作，忽略任务划分与失败处理。</li><li>把 A2A 说成「另一个工具调用协议」。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'MCP / A2A / Function Calling 对比', url: 'https://www.masterclassbuddy.com/compare/mcp-a2a-function-calling', note: '把三者定位为「模型到代码、应用到工具、agent 到 agent」三个层次' },
+      { title: 'Function Calling、MCP 与 A2A 概念辨析', url: 'https://www.hqwc.cn/a/1577014.html', note: '指出 MCP 与 A2A 连接对象不同，可同时出现在同一架构' }
+    ],
+    refs: [
+      { title: 'A2A Protocol（官方站点）', url: 'https://a2a-protocol.org/latest/', supports: 'A2A 是 agent 间通信与互操作的开放协议；MCP 连工具与数据、A2A 连 agent，两者配合使用；跨平台互操作与不共享内部实现' }
+    ]
+  },
+  {
+    id: 'ai-memory-design',
+    title: 'Agent 的记忆系统怎么设计？短期和长期怎么分？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:18',
+    read: 6,
+    hot: true,
+    tags: ['记忆', '上下文工程', '架构'],
+    summary: '按生命周期分：短期是当前会话的上下文，随会话结束可丢；长期是跨会话的事实与偏好，必须显式写入。设计的难点不在存，而在「写什么、什么时候写、什么时候读回来」。',
+    sections: [
+      { h: '30 秒速答', html: '<ul><li><strong>短期记忆</strong>：当前任务的对话与中间状态，作用域是单次会话/单条线程，用完即弃。</li><li><strong>长期记忆</strong>：跨会话的用户偏好、稳定事实、项目背景，需要显式写入策略和检索召回。</li></ul><p>两者不是同一种存储的两个分区，而是两套机制：短期靠上下文窗口管理（窗口、摘要、压缩），长期靠外部存储 + 检索。判断标准就一句：<strong>这条信息下次会话还需要吗</strong>。</p>' },
+      { h: '展开：主流做法与学术原型', html: '<p>工程侧，LangGraph 把这件事拆得很清楚：<strong>checkpointer 按 thread 保存图状态</strong>，用于对话连续性、人工介入、时间旅行和容错，属于短期、线程内记忆；<strong>store 保存应用自定义数据</strong>，跨 thread 共享，用于用户偏好、事实和共享知识，属于长期记忆。多数应用两者都用。</p><p>学术侧的经典原型是 MemGPT：它借鉴操作系统的分层内存思想做<strong>虚拟上下文管理</strong>，在快慢存储之间搬运数据，让模型看起来拥有比窗口更大的记忆，并用中断来管理它和用户之间的控制流。</p>' },
+      { h: '场景与取舍', html: '<p>写入策略比存储选型更重要，常见三种触发：用户显式要求（记住这个）、系统识别到高置信的稳定事实（反复出现的偏好）、任务结束时的结构化沉淀。最忌讳「什么都进长期记忆」——噪声进去以后，检索出来的东西反而干扰判断。</p><p>读取侧要克制：不是每次都把长期记忆全量注入，而是按当前任务检索少量相关条目，否则等于把上下文又塞满了。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么防止长期记忆污染？</strong> 写入队列 + 去重合并 + 置信度打分，并保留来源与时间，便于回溯和过期。</li><li><strong>记忆过期怎么办？</strong> 给条目设 TTL 或时效字段，读取时按时间衰减排序。</li><li><strong>和 RAG 什么关系？</strong> 长期记忆常用向量检索实现，但记忆强调「关于用户/任务的持续事实」，RAG 强调「外部知识库」，两者的写入策略不同。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把记忆等同于向量库，讲不出短期上下文怎么管。</li><li>只说存不说写：没有写入触发条件，记忆系统就是空的。</li><li>忽略删除与过期，记忆越积越脏。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'AI Agent 开发岗面经', url: 'http://www.sheratonhq.com/news/67970', note: '含「Memory 记忆系统有哪几种、怎么解决上下文膨胀」' },
+      { title: '美团百度 Agent 方向面经深度解析', url: 'https://agent.csdn.net/6a81263a662f9a54cb9d56fc.html', note: '强调考的是上下文工程，重点是「谁写谁读谁删」' }
+    ],
+    refs: [
+      { title: 'LangGraph - Persistence（官方文档）', url: 'https://docs.langchain.com/oss/python/langgraph/persistence', supports: 'checkpointer 保存线程内图状态用于短期记忆；store 保存跨线程长期记忆；两者适用范围对比' },
+      { title: 'MemGPT: Towards LLMs as Operating Systems (arXiv 2310.08560)', url: 'https://arxiv.org/abs/2310.08560', supports: '虚拟上下文管理、借鉴操作系统分层内存、在快慢存储间搬运数据、用中断管理控制流' }
+    ]
+  },
+  {
+    id: 'ai-context-inflation',
+    title: '长对话上下文无限膨胀怎么解决？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:17',
+    read: 6,
+    hot: true,
+    tags: ['上下文工程', '压缩', 'Token'],
+    summary: '四种手段按成本排序：滑动窗口、摘要压缩（compaction）、外部化记忆、子 agent 分担。根因是上下文是有限资源，token 越多召回越差，不是窗口越大越好。',
+    sections: [
+      { h: '30 秒速答', html: '<p>Anthropic 的说法很直接：<strong>上下文必须被当作有限资源，边际收益递减</strong>；模型有一个「注意力预算」，每多一个 token 就消耗一点。更糟的是 <strong>context rot</strong>：上下文越长，模型准确召回其中信息的能力越弱。</p><p>所以对策不是「换更大窗口」，而是四件事：滑动窗口保留最近 N 轮、<strong>compaction</strong>（接近上限时摘要后重开一个新窗口）、把细节写到窗口外的记忆、用子 agent 各管一段干净上下文。</p>' },
+      { h: '展开：官方给的四种手法', html: '<ul><li><strong>Compaction</strong>：对话接近窗口上限时，把内容摘要，然后用摘要重新开一个新窗口继续。</li><li><strong>结构化笔记 / agentic memory</strong>：让 agent 定期把要点写到窗口外的持久存储，之后再按需拉回。</li><li><strong>子 agent 架构</strong>：不让一个 agent 扛整个项目状态，而是让专门的子 agent 用干净窗口处理聚焦任务。</li><li><strong>即时检索</strong>：只在上下文里保留轻量标识（文件路径、查询、链接），运行时用工具动态加载。</li></ul>' },
+      { h: '场景与取舍', html: '<p>不是所有信息都值得压缩。摘要会丢细节，而有些细节恰恰是后面要用的（精确数字、用户明确说过的约束）。实践中的折中是<strong>分层</strong>：近期原文保留，中期摘要，远期只留索引，需要时再检索回原文。</p><p>另一个坑是顺序：论文《Lost in the Middle》发现，相关信息出现在长上下文的<strong>开头或结尾</strong>时表现最好，落在中间会显著下降。所以拼上下文时，最硬的证据放前面，别把关键信息埋在中间。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>滑动窗口怎么定 N？</strong> 看任务：多轮指代强的场景留长一点，否则按 token 预算倒推。</li><li><strong>摘要用什么模型？</strong> 可以用小模型压缩，但要点抽取质量要抽检，摘要错会一路错下去。</li><li><strong>怎么计量？</strong> 每轮统计 token 占用并设阈值触发压缩，不能等 API 报超长才处理。</li></ul>' },
+      { h: '易错点', html: '<ul><li>以为「窗口大就不用管」，忽略 context rot 和成本。</li><li>只做截断不做摘要，把关键约束截掉了。</li><li>把全量历史每次都塞进去，延迟和费用双爆。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'AI Agent 开发岗面经', url: 'http://www.sheratonhq.com/news/67970', note: '列出滑动窗口、历史摘要、长记忆向量检索、token 计数截断四种手段' },
+      { title: 'Agent 开发岗面试实录', url: 'http://rexai.top/posts/2026-11-09-agent-interview', note: '给出「保前 3 条后 3 条、中间压摘要」的具体做法' }
+    ],
+    refs: [
+      { title: 'Anthropic - Effective context engineering for AI agents', url: 'https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents', supports: '上下文是有限资源且边际收益递减；context rot；compaction、结构化笔记、子 agent、即时检索四种手法' },
+      { title: 'Lost in the Middle (arXiv 2307.03172)', url: 'https://arxiv.org/abs/2307.03172', supports: '相关信息在开头或结尾时表现最好，在长上下文中间会显著下降' }
+    ]
+  },
+  {
+    id: 'ai-context-what-to-drop',
+    title: '哪些上下文可以删，哪些绝不能删？怎么判断？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:16',
+    read: 5,
+    hot: false,
+    tags: ['上下文工程', '压缩', '判断'],
+    summary: '判断标准是「删了以后这一步还能不能做对」。可以删：重复的工具输出、已被结论替代的中间推理、过期状态。不能删：任务目标与硬约束、未完成的待办、安全与权限规则。',
+    sections: [
+      { h: '30 秒速答', html: '<p>用一句话做判据：<strong>删掉它，下一步决策会不会变错</strong>。会变错就不能删。</p><ul><li><strong>可以删/折叠</strong>：重复的工具返回、已被结论吸收的中间推理、已失效的临时状态、冗长的原始日志。</li><li><strong>绝不能删</strong>：任务目标与验收标准、用户明确说过的硬约束（预算、截止时间、禁止项）、未完成的待办与已完成清单、安全与权限规则。</li></ul>' },
+      { h: '展开：为什么这几类不能删', html: '<p>长对话里最先被「忘掉」的往往正是开头说的约束——这跟位置效应吻合：论文发现相关信息落在长上下文中段时模型表现显著下降。所以「把约束放开头且不压缩」是有依据的工程选择，不是玄学。</p><p>工具输出是另一个极端：它体量大、重复率高、信噪比低，是最该被压缩的部分。常见做法是只保留结构化关键字段（ID、状态、数值），原文留在外部存储，需要时按引用再取。</p>' },
+      { h: '场景与取舍', html: '<p>删和留之间还有第三种处理：<strong>折叠成引用</strong>。不删原文，但上下文里只放「已查询订单 A123，结果见日志 #7」，需要时用工具再取。这样既省 token 又不丢可追溯性，代价是多一次工具调用。</p><p>风险控制上还有一条：涉及权限、金额、对外发送的内容，宁可不删也不要用摘要替代原文，避免摘要丢失关键限定条件导致误操作。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么自动判断该删什么？</strong> 规则优先（类型、长度、是否已被引用），再用小模型判断「是否仍与当前子任务相关」，不要全靠模型自由裁量。</li><li><strong>摘要会不会引入错误？</strong> 会，所以摘要要可回溯：保留来源引用，关键数字不进摘要只保留原文。</li><li><strong>删错了怎么补救？</strong> 原文外置 + 索引，用工具按需取回，这是兜底。</li></ul>' },
+      { h: '易错点', html: '<ul><li>按「先来后到」截断，把开头的约束截掉，留下大段无用工具输出。</li><li>把安全规则当普通文本一起压缩。</li><li>删了原文又不留索引，出问题无法复盘。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '美团百度 Agent 方向面经深度解析', url: 'https://agent.csdn.net/6a81263a662f9a54cb9d56fc.html', note: '原题「哪些上下文可以删？哪些不能删？为什么？怎么判断？」' },
+      { title: 'RAG 与 Agent 核心面试题详解', url: 'http://www.hqwc.cn/a/71215.html', note: '强调上下文窗口有限、要按相关性排序并给回答留空间' }
+    ],
+    refs: [
+      { title: 'Anthropic - Effective context engineering for AI agents', url: 'https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents', supports: '上下文是有限资源、注意力预算；结构化笔记与即时检索保留轻量标识再按需加载' },
+      { title: 'Lost in the Middle (arXiv 2307.03172)', url: 'https://arxiv.org/abs/2307.03172', supports: '相关信息位于长上下文中部时性能显著下降，开头与结尾最好' }
+    ]
+  },
+  {
+    id: 'ai-multiturn-constraints',
+    title: '多轮任务怎么记住关键约束，又不撑爆上下文？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:15',
+    read: 5,
+    hot: false,
+    tags: ['多轮', '上下文工程', '记忆'],
+    summary: '把「约束」从对话流里抽出来单独存：结构化字段（预算、目的地、截止时间）常驻，对话原文只留窗口。约束一旦进摘要就可能失真，所以不进摘要。',
+    sections: [
+      { h: '30 秒速答', html: '<p>核心思路是<strong>把约束和对话流分开</strong>：</p><ul><li>用户明确说过的<strong>结构化约束</strong>（预算、出发地、时间、禁止项）抽成字段，单独维护，每轮原样注入。</li><li>普通对话保留滑动窗口，接近水位时只对<strong>中间轮次</strong>做摘要。</li><li>长期偏好写进跨会话记忆，下次直接召回。</li></ul><p>一句话：约束走结构化，闲聊走摘要，历史走检索。</p>' },
+      { h: '展开：为什么约束不能靠摘要', html: '<p>摘要是有损压缩，而约束恰恰是最不能失真的部分。「预算一万二」摘要成「预算一万左右」，后面所有推荐都会偏。更糟的是位置效应——约束通常在第一轮说，正好落在长上下文里最容易被忽略的位置。</p><p>所以工程上要把约束提升为<strong>独立状态</strong>：像任务状态机里的字段一样，写入时更新，注入时放在开头，且不参与压缩。这也符合上下文工程的原则：不是把所有东西塞进窗口，而是精心挑选每一轮该带什么。</p>' },
+      { h: '场景与取舍', html: '<p>代价是多一套状态维护逻辑：要定义 schema、处理冲突（用户改主意了要覆盖）、做校验（预算和新需求是否矛盾）。收益是稳定性——用户说过的硬约束不会再「消失」。</p><p>另一个折中：把子任务拆出去并行跑（查机票、查酒店各自开子上下文），主 agent 只拿回结论，这样主上下文只增长摘要量级，不增长原始数据量。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>用户前后矛盾怎么办？</strong> 以最新明确表述为准，并把旧值标记为已废弃而不是删除，便于解释为什么改。</li><li><strong>怎么判断哪些算约束？</strong> 规则（数字+单位、时间表达、否定句）+ 小模型抽取，两者交叉校验。</li><li><strong>子任务结果要不要全量回填？</strong> 不要，只要结论和关键证据引用。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把约束混在对话历史里靠模型「自己记住」。</li><li>摘要时连约束一起压。</li><li>只讲压缩不讲检索，历史里其实还有可用信息。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Agent 开发岗面试实录', url: 'http://rexai.top/posts/2026-11-09-agent-interview', note: '原题「多轮订行程怎么记住预算和出发地又不撑爆上下文」' },
+      { title: '美团百度 Agent 方向面经深度解析', url: 'https://agent.csdn.net/6a81263a662f9a54cb9d56fc.html', note: '长对话问题的四类症状与对应解法' }
+    ],
+    refs: [
+      { title: 'Anthropic - Effective context engineering for AI agents', url: 'https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents', supports: '上下文是需要精心挑选的有限资源；结构化笔记与压缩策略' }
+    ]
+  },
+  {
+    id: 'ai-rag-what-is',
+    title: 'RAG 是什么？为什么需要？和微调怎么选？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:14',
+    read: 6,
+    hot: true,
+    tags: ['RAG', '微调', '选型'],
+    summary: 'RAG 是在生成前先检索外部知识并注入上下文，本质是把「参数记忆」和「非参数记忆」结合。知识要更新、要引用来源选 RAG；要改风格和任务能力才考虑微调。',
+    sections: [
+      { h: '30 秒速答', html: '<p>RAG（Retrieval-Augmented Generation）来自 2020 年的论文，定义很精确：<strong>把预训练的参数记忆（模型权重）和非参数记忆（外部索引）结合起来做生成</strong>，非参数部分是一个稠密向量索引，由神经检索器访问。</p><p>为什么需要：模型的知识在训练完成时就冻结了，且覆盖不到私有文档。RAG 在生成前先捞出相关片段塞进上下文，让模型基于事实回答，同时能给出处。和微调的区别一句话：<strong>RAG 换的是「能看到什么」，微调换的是「模型本身会什么」</strong>。</p>' },
+      { h: '展开：为什么它能压幻觉', html: '<p>论文的动机写得清楚：大模型把事实知识存在参数里，但<strong>精确访问和操作知识的能力有限</strong>，而且在知识密集任务上落后于专用架构；此外「提供决策依据」和「更新世界知识」都是未解问题。RAG 正是针对这三点设计的。</p><p>落到工程上，RAG 的价值是四件事：知识可更新（换库即可）、成本远低于重训、答案可引用可核查、明显抑制幻觉。但它不是万能的——如果检索没召回对的片段，模型照样会编。</p>' },
+      { h: '场景与取舍', html: '<p>选 RAG：知识频繁变化（政策、商品、内部文档）、需要引用来源、需要按权限隔离数据。选微调：要改输出风格和格式、要教特定任务的模式、要压缩提示长度。两者可以叠加：微调教「怎么说」，RAG 供「说什么」。</p><p>注意 RAG 的成本结构：Embedding 和检索单价低但量大，生成单价高但量小，算总账才知道钱花在哪。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>RAG 会取代长上下文吗？</strong> 不会。两者是互补：窗口再大也有 context rot，检索负责把最相关的少量内容放到最好的位置。</li><li><strong>RAG 等于 Agent 吗？</strong> 不等于，RAG 是检索增强方法，agent 可以用它。</li><li><strong>知识更新怎么办？</strong> 重新索引对应文档即可，不需要动模型。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把 RAG 说成「把文档丢给向量库」就完了，讲不出参数/非参数记忆这层。</li><li>认为上了 RAG 就没有幻觉。</li><li>把 RAG 和微调当成对立方案，其实常常一起用。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'RAG 大厂面试题汇总', url: 'https://gitcode.csdn.net/69e75c5c0a2f6a37c5a15642.html', note: '含「RAG 是什么、为什么需要」以及字节/阿里/百度/腾讯的追问方式' },
+      { title: 'RAG 大厂面试题汇总（2048 AI 社区）', url: 'https://2048ai.net/6a339b4c10ee7a33f27f54d2.html', note: '把 LLM 的知识截止、私有数据、幻觉三大缺陷作为动机' }
+    ],
+    refs: [
+      { title: 'Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv 2005.11401)', url: 'https://arxiv.org/abs/2005.11401', supports: 'RAG 结合参数记忆与非参数记忆；非参数记忆是稠密向量索引由神经检索器访问；动机是精确访问知识能力有限、来源可溯与知识更新是开放问题' }
+    ]
+  },
+  {
+    id: 'ai-rag-pipeline',
+    title: 'RAG 的完整链路是什么？每一步的关键决策？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:13',
+    read: 7,
+    hot: true,
+    tags: ['RAG', '链路', '工程化'],
+    summary: '七步：文档解析 → 分块 → 向量化 → 检索 → 重排 → 拼装提示 → 生成。每步都有决策点，面试要讲决策而不是背步骤名。',
+    sections: [
+      { h: '30 秒速答', html: '<p>链路：<strong>文档处理 → 分块（Chunking）→ 向量化（Embedding）→ 检索（Retrieval）→ 重排（Rerank）→ 组提示（Prompt）→ 生成</strong>。</p><p>每步的决策点：解析要不要 OCR、表格怎么处理；块切多大、重叠多少、按不按语义边界；选什么 Embedding 模型、维度与语言是否匹配；纯向量还是混合检索、Top-K 取多少；要不要 Rerank、重排后取几条；提示里怎么约束「只能基于检索内容回答」；生成用哪个模型、温度多少。</p>' },
+      { h: '展开：两个最容易被追问的环节', html: '<p><strong>检索</strong>：纯向量擅长语义相近，但对专有名词、编号、代码符号不敏感。所以工程上常见混合检索——向量召回加 BM25 关键词召回，两路结果合并。官方在 contextual retrieval 的报告里给了一个可引用的数字：把上下文嵌入与上下文 BM25 结合，检索失败率从 5.7% 降到 2.9%（降 49%）。</p><p><strong>重排</strong>：首轮为了快会召回几十条，真正相关的只有几条。直接全塞给模型又贵又吵，所以用一个更精确的排序模型重排后只留前几名。同一份报告里，加上重排后失败率进一步从 5.7% 降到 1.9%（降 67%）。</p>' },
+      { h: '场景与取舍', html: '<p>链路的取舍本质是「召回率 vs 精度 vs 成本」的三方拉扯：Top-K 调大召回率高但噪声多、延迟高；Rerank 提精度但加一段延迟，轻量场景可以省掉；分块切细召回准但语义不完整，切粗语义完整但噪声大。</p><p>工程上还有个常被忽略的点：把「检索到什么」和「怎么用」分开评估。检索环节用命中率和 MRR 之类指标，生成环节才看答案质量，混在一起永远调不准。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么不让模型自己搜？</strong> 那就是 Agentic RAG 了，多轮检索更灵活但更贵更慢，适合复杂问题。</li><li><strong>索引怎么更新？</strong> 文档级增量重建 + 删除同步，别指望全量重跑。</li><li><strong>权限怎么隔离？</strong> 检索阶段就按用户权限过滤，不能等生成后再裁剪。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只背七个词，说不出任何一步的决策依据。</li><li>把 Rerank 当成必选，讲不出什么时候该省。</li><li>忽略解析环节，扫描件和表格没处理好，后面全白搭。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'RAG 大厂面试题汇总（2048 AI 社区）', url: 'https://2048ai.net/6a339b4c10ee7a33f27f54d2.html', note: '给出七步链路与每步关键决策点，强调面试不能只背步骤' },
+      { title: 'RAG 面试连环六问', url: 'https://lcjm.cc/a/20241881', note: '按分块、embedding 选型、rerank 时机、上下文拼装展开' }
+    ],
+    refs: [
+      { title: 'Anthropic - Introducing Contextual Retrieval', url: 'https://www.anthropic.com/news/contextual-retrieval', supports: '上下文嵌入使 Top-20 检索失败率 5.7%→3.7%（降 35%）；加 BM25 后 5.7%→2.9%（降 49%）；再加 Rerank 后 5.7%→1.9%（降 67%）' },
+      { title: 'RAG 原始论文 (arXiv 2005.11401)', url: 'https://arxiv.org/abs/2005.11401', supports: '检索器 + 生成器的整体框架与参数/非参数记忆划分' }
+    ]
+  },
+  {
+    id: 'ai-rag-chunking',
+    title: '分块（Chunking）怎么切？切大切小各有什么问题？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:12',
+    read: 6,
+    hot: true,
+    tags: ['RAG', '分块', '检索'],
+    summary: '切太细语义被拆散，切太粗噪声稀释信号。实践按语义边界切、加少量重叠，并给每块补一句「它在原文里是什么位置」的上下文，比死磕块大小更有效。',
+    sections: [
+      { h: '30 秒速答', html: '<p>两个失败方向要先说清：<strong>切太细</strong>——一个完整概念被拆成碎片，单块无法独立回答任何问题；<strong>切太粗</strong>——一块里塞了大量无关内容，向量被稀释，召回精度下降。</p><p>做法：按语义边界（标题、段落、列表）切，块大小通常控制在几百 token 量级，块间留少量重叠避免截断关键句；表格和代码单独处理，不要和正文混切。</p>' },
+      { h: '展开：一个被低估的优化', html: '<p>Anthropic 的 contextual retrieval 报告指出了一个很实际的问题：块被切出来以后，脱离了原文语境，指代和背景信息都丢了。他们的做法是<strong>给每个块前置一段由模型生成的、说明它在整篇文档中位置的简短上下文</strong>（通常 50–100 token），再去做嵌入和建 BM25 索引。</p><p>效果有明确数字：仅加上下文嵌入，Top-20 检索失败率从 5.7% 降到 3.7%（降 35%）；上下文嵌入 + 上下文 BM25 降到 2.9%（降 49%）；再加 Rerank 降到 1.9%（降 67%）。代价是索引前要为每块跑一次模型，成本要算。</p>' },
+      { h: '场景与取舍', html: '<p>块大小没有通用最优解，取决于内容形态和问题类型：FAQ 型短问答适合小块、精确匹配；制度文件、技术文档适合按章节中等块；代码库要按函数/类切，不能按字符数切。</p><p>评估方法比参数更值钱：把召回的块打印出来，人工看「这段能独立回答这个问题吗」，再对比不同块大小下的命中率曲线。这比盲目调参有效得多。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>重叠（overlap）设多少？</strong> 够覆盖一句话即可，太大等于重复索引、抬高成本。</li><li><strong>表格怎么处理？</strong> 单独成块并保留表头，或者转成结构化描述，别让嵌入模型去理解裸表格。</li><li><strong>小块召回、大块生成可以吗？</strong> 可以，用小块做匹配、返回时扩展到父块，兼顾精度与完整性。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只答「按固定长度切」，不提语义边界和重叠。</li><li>不看内容形态，一套参数打天下。</li><li>忽略「块脱离原文语境」这个根本问题。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'RAG 与 Agent 核心面试题详解', url: 'http://www.hqwc.cn/a/71215.html', note: '把分块策略列为 RAG 排查链路的第二环节，强调块能否独立回答问题' },
+      { title: 'RAG 知识库答非所问？切片、召回、重排全拆解', url: 'https://a.71muke.com/announcement/2026084747', note: '给出 200–500 token 的常见区间与切片无绝对标准的说法' }
+    ],
+    refs: [
+      { title: 'Anthropic - Introducing Contextual Retrieval', url: 'https://www.anthropic.com/news/contextual-retrieval', supports: '块边界、块大小与重叠会影响检索效果；为每块前置 50–100 token 的上下文再做嵌入与 BM25；三组失败率下降数字' }
+    ]
+  },
+  {
+    id: 'ai-hybrid-search-rerank',
+    title: '为什么混合检索比纯向量好？Rerank 解决什么问题？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:11',
+    read: 6,
+    hot: true,
+    tags: ['RAG', '混合检索', 'Rerank'],
+    summary: '向量擅长语义相近，对专有名词、编号、代码符号不敏感；BM25 正好补这块。Rerank 解决的是「召回只保证相关候选在池子里，不保证排序对」。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>混合检索</strong>：向量召回按语义相似度找，但专有名词、精确编号、错误码、函数名这类「字面必须对上」的信息容易漏；BM25 关键词召回恰好擅长精确匹配。两路合并，覆盖两种查询形态。</p><p><strong>Rerank</strong>：首轮召回为了快，会捞几十条候选，真正相关的只有几条。重排用一个更精确的模型对这几十条打分排序，只把前几名交给生成。它解决的不是「有没有召回」，而是「排序对不对、噪声多不多」。</p>' },
+      { h: '展开：有官方数字支撑', html: '<p>Anthropic 的 contextual retrieval 报告做了消融，可以直接背：</p><ul><li>纯上下文嵌入：失败率 5.7% → 3.7%（降 35%）</li><li>上下文嵌入 + 上下文 BM25（混合）：→ 2.9%（降 49%）</li><li>再加 Rerank：→ 1.9%（降 67%）</li></ul><p>结论很清楚：<strong>混合检索的增量大于单独优化嵌入，重排的增量又叠在混合之上</strong>。这也解释了为什么工程上常见的组合是「召回几十条 → 重排取前几条」。</p>' },
+      { h: '场景与取舍', html: '<p>不是所有场景都要上全套。文档量小、查询以自然语言语义为主的轻量应用，纯向量就够；但只要涉及编号、型号、报错码、代码符号，混合检索几乎是必需的。</p><p>Rerank 的代价是延迟和成本：多一次模型推理，且候选越多越慢。取舍是「召回条数」和「重排条数」两个旋钮：召回太少重排没得选，召回太多延迟上来。常见做法是召回几十、重排留个位数。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>两路分数怎么合并？</strong> 用倒数排名融合（RRF）之类按名次合并的方式，比直接加权原始分数稳，因为两种分数量纲不同。</li><li><strong>Rerank 模型怎么选？</strong> 看语言与领域匹配度、最大输入长度、延迟预算，别只看榜单。</li><li><strong>什么时候可以省掉 Rerank？</strong> 召回已经足够准、且延迟敏感的场景，省掉就是省钱。</li></ul>' },
+      { h: '易错点', html: '<ul><li>说「向量检索最先进」就否定关键词检索。</li><li>把 Rerank 和向量检索混为一谈，讲不清它是第二阶段。</li><li>只讲效果不讲延迟成本。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'RAG 大厂面试题汇总', url: 'https://gitcode.csdn.net/69e75c5c0a2f6a37c5a15642.html', note: '含「混合检索为什么比纯向量好」「Rerank 解决什么问题」等追问题' },
+      { title: 'RAG 面试连环六问', url: 'https://lcjm.cc/a/20241881', note: '指出纯向量对专有名词与精确编号容易搞混' }
+    ],
+    refs: [
+      { title: 'Anthropic - Introducing Contextual Retrieval', url: 'https://www.anthropic.com/news/contextual-retrieval', supports: '嵌入与 BM25 结合的效果差异；加入 Rerank 后失败率进一步下降；三组具体数字' }
+    ]
+  },
+  {
+    id: 'ai-rag-debug',
+    title: 'RAG 效果不好，怎么一步步排查？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:10',
+    read: 6,
+    hot: true,
+    tags: ['RAG', '排查', '评估'],
+    summary: '沿链路逐段找堵点：文档质量 → 分块 → 向量化 → 检索 → 重排 → 提示 → 生成。先判断是「没召回」还是「召回了没用」，这两类的修法完全不同。',
+    sections: [
+      { h: '30 秒速答', html: '<p>不要一上来就换向量库或换模型。按链路顺序查：</p><ol><li><strong>文档</strong>：扫描件 OCR 准不准？表格、代码块有没有被正确处理？源文档本身就缺答案吗？</li><li><strong>分块</strong>：关键信息是否被切断？块是否过大导致稀释？把召回的块打印出来，人工判断「这段能独立回答吗」。</li><li><strong>向量化</strong>：模型与语言/领域是否匹配？查询短、文档长造成的非对称有没有处理？</li><li><strong>检索</strong>：Top-K 合理吗？要不要上混合检索？对比不同 K 下的命中率曲线。</li><li><strong>重排</strong>：加了 Rerank 有没有提升？</li><li><strong>提示</strong>：有没有明确要求「只基于检索内容回答、不足则拒答」？</li></ol>' },
+      { h: '展开：先分类再修', html: '<p>最有效的分流问题是：<strong>正确内容到底有没有被召回</strong>。</p><p>没有召回 → 检索问题：调分块、换嵌入、加混合检索、放开 Top-K。<br>召回了但答偏了 → 生成问题：改提示约束、调整上下文顺序与长度、换生成模型。</p><p>这一步不分清，就会出现「明明知识库里有，它却胡说」和「调了半天提示还是答非所问」两种无效努力。</p>' },
+      { h: '场景与取舍', html: '<p>抽样是性价比最高的手段：随机抽二三十条失败 query，人工看源文档、召回块、最终答案三段。看完基本就能定位在哪一环，比盯指标快得多。</p><p>指标要分环节建：检索侧看命中率、MRR；生成侧看忠实度（答案是否被检索内容支撑）和相关性。混在一起看会互相掩盖。上线后还要持续采样，因为文档和查询分布都在变。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么判断是文档覆盖不足？</strong> 人工看源文档能不能回答；不能，就是知识库缺内容，跟检索无关。</li><li><strong>上下文太长会不会反而变差？</strong> 会，相关信息落在长上下文中部时模型表现显著下降，要做裁剪和排序。</li><li><strong>上线后怎么监控？</strong> 记录 query、召回 id、引用命中、用户反馈，按周抽样复盘。</li></ul>' },
+      { h: '易错点', html: '<ul><li>直接归因「向量库不行」或「模型太差」。</li><li>没有抽样，只凭感觉调参。</li><li>只优化检索不管提示，召回了正确内容却被模型忽略。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'RAG 与 Agent 核心面试题详解', url: 'http://www.hqwc.cn/a/71215.html', note: '原题「RAG 检索效果不好，怎么一步步排查和优化」，给出四步排查法' },
+      { title: 'RAG 面试连环六问', url: 'https://lcjm.cc/a/20241881', note: '把「召回不准」和「忠实度问题」分开归因' }
+    ],
+    refs: [
+      { title: 'Anthropic - Introducing Contextual Retrieval', url: 'https://www.anthropic.com/news/contextual-retrieval', supports: '块边界/大小/重叠影响检索效果；混合检索与重排的量化收益可用于判断优化空间' },
+      { title: 'Lost in the Middle (arXiv 2307.03172)', url: 'https://arxiv.org/abs/2307.03172', supports: '相关信息位于长上下文中部时性能显著下降' }
+    ]
+  },
+  {
+    id: 'ai-rag-hallucination',
+    title: 'RAG 的幻觉怎么归因？召回不准和忠实度问题怎么区分？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:09',
+    read: 6,
+    hot: true,
+    tags: ['RAG', '幻觉', '评估'],
+    summary: '先分两类：检索没召回到正确内容（召回问题），或召回了但模型没照着写（忠实度问题）。前者调检索，后者调提示、上下文组织或换模型，修法完全不通用。',
+    sections: [
+      { h: '30 秒速答', html: '<p>归因两步走：</p><ol><li><strong>看正确内容有没有被召回</strong>。没召回 → 检索问题（分块、嵌入、混合检索、Top-K）。</li><li><strong>召回了但答案不支持</strong> → 忠实度问题（提示没约束、上下文太长被忽略、模型偏好先验知识、问题本身超出材料）。</li></ol><p>一句话：<strong>召回问题改检索，忠实度问题改生成</strong>，两者混着调就是碰运气。</p>' },
+      { h: '展开：忠实度的三种典型成因', html: '<ul><li><strong>没约束</strong>：提示里没写「只基于给定材料回答，材料不足就明说」，模型自然倾向用参数里的旧知识补。</li><li><strong>被淹没</strong>：检索内容过长或关键证据位置靠中间，模型没抓住。论文已证明长上下文中部信息容易被忽略。</li><li><strong>材料本身冲突</strong>：检索到互相矛盾的片段，模型只能挑一个或强行合并。</li></ul><p>对应解法：明确拒答规则、压缩并重排上下文（关键证据放前）、对冲突内容做去重与版本标注。</p>' },
+      { h: '场景与取舍', html: '<p>要接受一个现实：RAG 不能消灭幻觉，只能压低。能做的还有证据链——要求输出引用片段编号，答案里每个关键结论都能对回原文。这既方便核查，也能在出问题时快速定位是召回错还是生成错。</p><p>另一个取舍是「宁可拒答也不编」。业务能接受拒答的场景（医疗、法务、财务）应该把拒答做成显式能力；不能接受拒答的场景，则要准备兜底话术和转人工路径。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么量化忠实度？</strong> 用「答案是否被检索内容支撑」做判定，可以规则 + 模型评审结合，但评审模型本身有偏差，需人工抽检校准。</li><li><strong>引用能防幻觉吗？</strong> 能提高可核查性，但模型也可能给错引用，要校验引用片段与结论的对应关系。</li><li><strong>多轮追问时幻觉变多怎么办？</strong> 每轮重新检索，不要把上一轮的答案当事实继续叠加。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把所有幻觉都归因于模型，不去看召回结果。</li><li>只加一句「不要编造」，没有拒答与引用机制。</li><li>把检索内容无脑全塞，反而让关键证据被淹没。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'RAG 面试连环六问', url: 'https://lcjm.cc/a/20241881', note: '明确区分召回不准与忠实度问题，指出前者调检索、后者调提示或换模型' },
+      { title: 'RAG 大厂面试题汇总', url: 'https://gitcode.csdn.net/69e75c5c0a2f6a37c5a15642.html', note: '含幻觉处理策略与系统设计追问' }
+    ],
+    refs: [
+      { title: 'Retrieval-Augmented Generation (arXiv 2005.11401)', url: 'https://arxiv.org/abs/2005.11401', supports: 'RAG 的动机之一就是提供决策依据与缓解知识密集任务上的表现不足' },
+      { title: 'Lost in the Middle (arXiv 2307.03172)', url: 'https://arxiv.org/abs/2307.03172', supports: '长上下文中间位置的信息容易被忽略，可解释「召回了却没用上」' }
+    ]
+  },
+  {
+    id: 'ai-multi-agent-tradeoff',
+    title: '多 Agent 架构怎么设计？为什么多 Agent 不一定更好？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:08',
+    read: 7,
+    hot: true,
+    tags: ['多 Agent', '架构', '成本'],
+    summary: '多 Agent 的收益来自并行和上下文隔离，代价是 token 暴涨与协调复杂度。官方数据：agent 约 4 倍、多 agent 约 15 倍于普通对话的 token。适合宽搜型任务，不适合强依赖、需共享上下文的任务。',
+    sections: [
+      { h: '30 秒速答', html: '<p>设计上通常三件套：<strong>主 agent 负责规划与汇总</strong>，<strong>子 agent 各自拿干净上下文并行干活</strong>，<strong>协议负责通信</strong>（内部直接调用，跨系统可用 A2A 这类标准）。</p><p>为什么不一定更好：协调复杂度、上下文同步成本、错误传播都会显著上升。Anthropic 的数据很直白：<strong>agent 大约用掉普通对话 4 倍的 token，多 agent 系统大约 15 倍</strong>。所以只有当任务价值足够高、且能真正并行时，这笔账才算得过来。</p>' },
+      { h: '展开：官方为什么说它有效', html: '<p>他们的说法是：搜索的本质是压缩，子 agent 用各自独立的上下文窗口并行探索不同侧面，再把最重要的 token 压回给主 agent；同时每个子 agent 有独立的工具、提示和探索轨迹，<strong>减少路径依赖</strong>。</p><p>效果上，他们报告多 agent 系统（Opus 4 做主 agent + Sonnet 4 做子 agent）在内部研究评测上比单 agent Opus 4 高 <strong>90.2%</strong>。而归因分析显示：在 BrowseComp 上，<strong>token 使用量本身就解释了 80% 的性能方差</strong>，另外两个因素是工具调用次数和模型选择。翻译成人话：多 agent 主要是靠「花更多 token 换更强探索」。</p>' },
+      { h: '场景与取舍', html: '<p>适合：宽搜型任务（同时追多条独立线索）、信息量超过单窗口、要接大量复杂工具。不适合：需要所有 agent 共享同一份上下文、agent 之间强依赖、实时协同——官方明确说多数编码任务的真正可并行部分比研究少，且模型目前还不擅长实时协调与委派。</p><p>所以先问一句：这个任务能不能拆成互不依赖的子问题？不能，就别上多 agent。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么防止子 agent 泛滥？</strong> 把投入规则写进提示词：简单事实查找 1 个 agent、若干次工具调用；复杂研究才用十来个子 agent 并明确分工。</li><li><strong>模型之间怎么通信？</strong> 内部用结构化结果回传；跨团队/跨厂商用 A2A，且不暴露内部实现。</li><li><strong>错误怎么不放大？</strong> 子 agent 结果要校验再采信，主 agent 做交叉核对，关键结论要求给出来源。</li></ul>' },
+      { h: '易错点', html: '<ul><li>把多 agent 当银弹，不谈 token 与协调成本。</li><li>只讲角色分工，不讲失败模式（循环、跑偏、越权、上下文膨胀）。</li><li>对强依赖任务硬上多 agent，结果比单 agent 更差。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Anthropic 多 Agent 研究系统（被大量面经引用）', url: 'https://www.anthropic.com/engineering/multi-agent-research-system', note: '官方给出 4x/15x token 与 90.2% 提升等可引用数据' },
+      { title: 'Agent 面试速成清单', url: 'https://mcp.csdn.net/6a2e2bce662f9a54cb7eafc5.html', note: '含「多 Agent 为什么不一定更好」的标准答法' }
+    ],
+    refs: [
+      { title: 'Anthropic - How we built our multi-agent research system', url: 'https://www.anthropic.com/engineering/multi-agent-research-system', supports: '子 agent 用独立窗口并行压缩信息、减少路径依赖；agent 约 4x、多 agent 约 15x token；内部评测提升 90.2%；token 使用解释 80% 性能方差；强共享上下文/强依赖任务不适合多 agent' }
+    ]
+  },
+  {
+    id: 'ai-multi-agent-deadlock',
+    title: '多个 Agent 组队怎么防止互相耗着卡死？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:07',
+    read: 6,
+    hot: false,
+    tags: ['多 Agent', '协作', '稳定性'],
+    summary: '三类卡死：互相等待、来回踢皮球、无限补充。解法是把「谁负责、几轮内交付、失败怎么办」写成显式契约，再配超时、轮次上限、仲裁降级。',
+    sections: [
+      { h: '30 秒速答', html: '<p>卡死的典型形态：</p><ul><li><strong>互相等待</strong>：A 等 B 的输出，B 等 A 的输入。</li><li><strong>乒乓球</strong>：A 说 B 先做，B 说 A 先做，来回几轮没有产出。</li><li><strong>无限补充</strong>：审核 agent 一直提修改意见，执行 agent 一直改，永远不收敛。</li></ul><p>解法：显式任务契约（谁负责、产出格式、几轮内交付）+ 每步超时 + 全局轮次上限 + 仲裁者/降级路径。协议只解决通信，收敛要靠架构设计。</p>' },
+      { h: '展开：把约束写进状态与提示', html: '<p>用状态机来编排时，状态里要带<strong>重试次数、当前负责人、截止条件</strong>。节点写状态时保证只有一个写者、其余先读后写，避免并发覆盖。一旦重试次数越界，走错误边或交给仲裁节点，而不是继续循环。</p><p>Anthropic 在多 agent 系统里踩过的坑很典型：早期版本会为简单问题生成几十个子 agent、互相用过多更新干扰对方。他们的解法不是加更多 if-else，而是把<strong>投入规则写进提示词</strong>（简单查证用 1 个 agent、复杂研究才用十来个并明确分工），并强调这种系统有涌现行为——主 agent 的小改动会不可预期地改变子 agent 行为，所以需要可观测性和紧反馈。</p>' },
+      { h: '场景与取舍', html: '<p>串行流水线最稳但慢；并行最快但需要独立子任务；自由对话式最灵活但最容易跑偏。生产上通常选前两种，把「自由协作」限制在很小的范围内。</p><p>另一个取舍是「让谁兜底」：仲裁 agent 会增加成本，但没有仲裁时一旦分歧就卡死。折中是给仲裁一个很窄的职责——只判「继续/降级/转人工」，不让它重新做任务。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么检测乒乓？</strong> 记录每条消息的来源与内容指纹，连续出现同一对 agent 的相同往返就判定为乒乓。</li><li><strong>超时怎么定？</strong> 按子任务历史 P95 定，超过就降级，不要所有节点一个值。</li><li><strong>多个 agent 改同一份状态怎么办？</strong> 单写者或加锁，列表字段用合并策略（append/merge），别让后写覆盖先写。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只答「加个最大轮次」，不区分三类卡死，也不讲仲裁。</li><li>让 agent 自由对话却不设 termination 条件。</li><li>忽略消息上下文膨胀：来回几轮后每个 agent 的窗口都塞满了。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Agent 开发岗面试实录', url: 'http://rexai.top/posts/2026-11-09-agent-interview', note: '原题「多个 Agent 组队怎么防它们把流程卡死」，给出状态机 + 锁 + 仲裁降级' },
+      { title: '美团百度 Agent 方向面经深度解析', url: 'https://agent.csdn.net/6a81263a662f9a54cb9d56fc.html', note: '节点异常分类与错误边处理' }
+    ],
+    refs: [
+      { title: 'Anthropic - How we built our multi-agent research system', url: 'https://www.anthropic.com/engineering/multi-agent-research-system', supports: '早期系统为简单查询生成 50 个子 agent、互相干扰；用提示词中的投入规则约束；多 agent 有涌现行为，需要可观测性与紧反馈' },
+      { title: 'LangGraph - Overview（官方文档）', url: 'https://docs.langchain.com/oss/python/langgraph/overview', supports: '以共享状态 + 节点 + 边定义工作流，可混用确定性步骤与模型驱动步骤' }
+    ]
+  },
+  {
+    id: 'ai-framework-selection',
+    title: 'LangChain、LangGraph、AutoGen、CrewAI 怎么选？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:06',
+    read: 6,
+    hot: true,
+    tags: ['LangChain', 'LangGraph', '框架选型'],
+    summary: '先看你要什么：现成组件和集成选 LangChain，要显式控制状态与控制流选 LangGraph，多角色对话式协作看 AutoGen，角色任务分配型自动化看 CrewAI。',
+    sections: [
+      { h: '30 秒速答', html: '<p>官方对 LangChain 家族的分工写得很清楚：<strong>LangChain 是 agent 框架</strong>（模型、工具、agent 循环的抽象与集成）；<strong>LangGraph 是编排运行时</strong>（持久化执行、流式、人工介入、状态持久化），它的定位是「低层编排框架与运行时，面向长时间运行、有状态的 agent」，<strong>不规定提示词和 agent 架构</strong>；LangSmith 负责追踪、评估与部署。</p><p>所以选型第一问不是「哪个火」，而是<strong>你要不要自己掌控状态与控制流</strong>。要，选 LangGraph；只要现成积木，选 LangChain 的高层 agent 封装。</p>' },
+      { h: '展开：LangGraph 到底强在哪', html: '<p>关键在三个能力，都是「可控性」而不是「更简单」：</p><ul><li><strong>持久化执行</strong>：checkpointer 按线程保存状态，失败或暂停后能恢复。</li><li><strong>人工介入</strong>：可以暂停执行、检查甚至修改状态再继续。</li><li><strong>确定性与模型驱动混编</strong>：同一个图里既有手写节点，也有模型决策节点。</li></ul><p>这三点正是「黑盒式 agent 循环」缺的：中间步骤不可干预、不能暂停回退、复杂分支难写。</p>' },
+      { h: '场景与取舍', html: '<p>LangGraph 的代价是你要自己设计状态 schema、节点边界和边条件，前期投入更高。适合流程复杂、需要断点恢复和人工审批的生产系统。</p><p>AutoGen 一类对话式多 agent 框架上手快、角色协作自然，适合原型和研究探索，但收敛性和可控性要额外做。CrewAI 以角色和任务分配为核心，贴近业务视角，适合流程相对固定的自动化。选型时讲清「你的真实使用经历 + 失败点」比背对比表更有说服力。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>为什么不直接用 LangChain？</strong> 因为它更偏组件集合；当你需要显式状态、条件边、断点恢复时，需要 LangGraph 这一层运行时。</li><li><strong>能混用吗？</strong> 能。LangGraph 不依赖 LangChain，但常用它的模型与工具集成。</li><li><strong>选型看哪两点？</strong> 是否需要持久化恢复；是否需要多人或系统并行控制。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只报框架名和优缺点表，说不出自己的判断依据。</li><li>把 LangGraph 说成「更简单的 LangChain」，忽略它其实是更低层的运行时。</li><li>忽略状态 schema 设计的长期成本——早期随便定，后期加节点会很痛。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'AI Agent 开发岗面经', url: 'http://www.sheratonhq.com/news/67970', note: '把框架相关列为「重灾区」，含 LangGraph 相比旧 AgentExecutor 好在哪' },
+      { title: '2026 大模型智能体面试指南', url: 'https://blog.csdn.net/weixin_30558697/article/details/168503174', note: '给出 LangGraph/AutoGen/CrewAI 的对比框架与适用场景' }
+    ],
+    refs: [
+      { title: 'LangGraph - Overview（官方文档）', url: 'https://docs.langchain.com/oss/python/langgraph/overview', supports: 'LangGraph 是面向长时间运行、有状态 agent 的低层编排框架与运行时；以共享状态/节点/边定义工作流；不规定提示词与 agent 架构；提供持久化执行、流式、人工介入' },
+      { title: 'LangGraph - Persistence（官方文档）', url: 'https://docs.langchain.com/oss/python/langgraph/persistence', supports: 'checkpointer 与 store 的分工（线程内状态 vs 跨线程数据）' }
+    ]
+  },
+  {
+    id: 'ai-langgraph-state',
+    title: 'LangGraph 的 state 和 checkpoint 怎么存、怎么恢复？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:05',
+    read: 6,
+    hot: false,
+    tags: ['LangGraph', '状态', '持久化'],
+    summary: 'state 是图里所有节点共享的状态；checkpoint 是每一步之后的状态快照，按 thread_id 归属。开发用内存 saver，生产用 Postgres/SQLite；跨会话数据放 store，不放 checkpoint。',
+    sections: [
+      { h: '30 秒速答', html: '<p><strong>state</strong>：节点之间共享的状态对象，节点读写它，图沿着边流转。</p><p><strong>checkpoint</strong>：官方说法是「把某个线程的图状态以检查点形式持久化」，用于对话连续性、人工介入、时间旅行和容错。<strong>恢复</strong>就是带着同一个 <code>thread_id</code> 继续跑，或从指定 checkpoint 继续。</p><p>两个易混点：checkpoint 是<strong>线程内</strong>的短期记忆；跨线程的用户偏好、事实要放 <strong>store</strong>。</p>' },
+      { h: '展开：选型与坑', html: '<p>官方对存储选型有明确提醒：<code>MemorySaver</code> / <code>InMemorySaver</code> 存在内存里，<strong>进程重启就全丢</strong>，只能开发用；生产要换持久化实现，比如 Postgres 或 SQLite。</p><p>还有两个很实际的坑：① <code>thread_id</code> 有长度限制（Postgres 实现里是有限长度列），太长会报数据库错误，用 UUID 或哈希；② 长对话下 checkpoint 会无限增长，抬高延迟和存储成本，要定期裁剪或设保留策略。</p>' },
+      { h: '场景与取舍', html: '<p>把什么放进 state 是设计核心：放对话消息、工具返回摘要、任务进度这类<strong>每步都需要的薄状态</strong>；巨型工具输出不要整段进 state，否则每次 checkpoint 都在复制它——用「引用 ID + 外部存储」。</p><p>列表型字段要考虑并发写：用 append/merge 这类 reducer 而不是覆盖，否则并行节点会互相覆盖。字段名一旦上线就尽量不改，需要改就做版本兼容和默认值。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么恢复一次失败的运行？</strong> 用同一 thread_id 拉起，从最新 checkpoint 继续；也可以指定历史 checkpoint 做时间旅行式重放。</li><li><strong>checkpoint 越来越大怎么办？</strong> TTL、只留最近 N 个、合并成里程碑检查点，同时压缩上下文。</li><li><strong>多实例部署要注意什么？</strong> thread_id 与 checkpoint 存储必须一致，否则两个 worker 各写各的。</li></ul>' },
+      { h: '易错点', html: '<ul><li>生产环境用内存 saver，重启丢状态。</li><li>把大对象塞进 state，checkpoint 体积爆炸。</li><li>把跨会话记忆塞进 checkpoint，换个会话就读不到。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Agent / LLM 方向面经整理', url: 'https://devpress.csdn.net/xclaw/6a80223310ee7a33f29b4e1d.html', note: '含 checkpoint 怎么存、怎么恢复、长跑 checkpoint 增长怎么办' },
+      { title: '美团百度 Agent 方向面经深度解析', url: 'https://agent.csdn.net/6a81263a662f9a54cb9d56fc.html', note: '讨论 state schema、reducer、大对象外置与版本兼容' }
+    ],
+    refs: [
+      { title: 'LangGraph - Persistence（官方文档）', url: 'https://docs.langchain.com/oss/python/langgraph/persistence', supports: 'checkpointer 持久化线程图状态用于短期记忆；MemorySaver 重启即丢需换持久化实现；checkpoint 无限增长需裁剪；thread_id 长度限制' }
+    ]
+  },
+  {
+    id: 'ai-agent-security',
+    title: 'Agent 要查业务库，怎么防它乱删表或泄露敏感数据？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:04',
+    read: 6,
+    hot: true,
+    tags: ['安全', '权限', 'Prompt Injection'],
+    summary: '三条铁律：模型绝不直连数据库，全部封装成工具；权限在代码层做最小化与分级；高危操作人工审批。外加防注入：外部内容一律当不可信数据。',
+    sections: [
+      { h: '30 秒速答', html: '<ul><li><strong>不直连</strong>：模型只能调预定义工具，工具内部用自己的服务账号和受限 SQL，模型永远拿不到连接串。</li><li><strong>最小权限</strong>：只读账号、只开需要的表或视图、字段级脱敏；写操作单独通道。</li><li><strong>分级审批</strong>：删除、批量更新、导出这类高危动作必须人工确认后才执行。</li><li><strong>防注入</strong>：检索到的文档、网页、用户上传文件都可能是攻击载荷，按不可信内容隔离处理。</li></ul>' },
+      { h: '展开：为什么 prompt 层防不住', html: '<p>OWASP 的 LLM01 讲得很直接：prompt injection 发生在模型处理提示的方式上，攻击者可以<strong>直接注入</strong>（用户输入改变行为），也可以<strong>间接注入</strong>（模型读取网页、文件等外部内容时被其中的指令劫持）。而且官方明确说：<strong>RAG 和微调都不能完全缓解这类漏洞</strong>，也别指望有万无一失的防护。</p><p>所以他们给的缓解措施全在系统层：约束模型行为与输出格式、输入输出过滤、<strong>最小权限与特权控制</strong>、<strong>高危操作要求人工审批</strong>、隔离并标注不可信内容、定期对抗测试。</p>' },
+      { h: '场景与取舍', html: '<p>落地时按「影响面」分级而不是按「操作类型」：读公开数据、读用户自己的数据、读他人数据、写自己的数据、写他人数据、删除——每级一套权限与审批策略。这样即使模型被骗，损失也被限制在当前级别。</p><p>另一个必须做的：审计日志。记录谁、什么时候、通过哪个工具、改了什么，事后可追溯。没有审计，出了事连范围都圈不出来。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么防它把整表导出去？</strong> 工具层限制返回行数与字段，导出必须走审批通道，异常大批量直接拦。</li><li><strong>脱敏在哪做？</strong> 在工具返回前做，不要指望模型自己遮。</li><li><strong>怎么测试防护是否有效？</strong> 定期做对抗测试，把模型当不可信用户来打自己的系统。</li></ul>' },
+      { h: '易错点', html: '<ul><li>以为在提示词里写「不要删数据」就够了。</li><li>给 agent 一个高权限数据库账号图省事。</li><li>只防直接注入，忽略文档、网页这类间接注入入口。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Agent 开发岗面试实录', url: 'http://rexai.top/posts/2026-11-09-agent-interview', note: '原题「Agent 要查业务数据库怎么防止乱删表和泄露敏感信息」' },
+      { title: '2026 大厂 AI Agent 工程化面试 12 道真题', url: 'https://15386.cn/a/471652.html', note: '强调工具权限分级与审计日志' }
+    ],
+    refs: [
+      { title: 'OWASP - LLM01:2025 Prompt Injection', url: 'https://genai.owasp.org/llmrisk/llm01-prompt-injection/', supports: '直接注入与间接注入的定义；RAG 与微调不能完全缓解；缓解措施包括约束行为、校验输出格式、输入输出过滤、最小权限、高危操作人工审批、隔离不可信内容、对抗测试' }
+    ]
+  },
+  {
+    id: 'ai-agent-cost-latency',
+    title: 'Agent 的 Token 成本和延迟怎么优化？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:03',
+    read: 6,
+    hot: true,
+    tags: ['成本', '延迟', '优化'],
+    summary: '六个抓手按性价比排：砍工具集、能 workflow 就不上 agent、压缩上下文、模型路由、缓存、并行化。先量再优，别凭感觉调。',
+    sections: [
+      { h: '30 秒速答', html: '<ol><li><strong>砍工具集</strong>：只给真正需要的工具，按任务动态加载子集，工具描述本身很占 token。</li><li><strong>降复杂度</strong>：固定路径的用 workflow 替 agent；能一次检索答完的不要多轮。</li><li><strong>压上下文</strong>：滑动窗口、摘要、工具结果截断、只留关键字段。</li><li><strong>模型路由</strong>：简单子任务用小模型，复杂推理才上大模型。</li><li><strong>缓存</strong>：稳定的长前缀用 prompt caching，相同参数的工具结果缓存。</li><li><strong>并行化</strong>：无依赖的工具调用并发，减少往返次数。</li></ol>' },
+      { h: '展开：缓存到底省多少', html: '<p>Anthropic 的 prompt caching 是这块最可引用的数据：缓存频繁使用的上下文后，<strong>长提示的成本最多降低 90%，延迟最多降低 85%</strong>。定价机制是：写入缓存比基础输入价高 25%，命中缓存只按基础输入价的 10% 计费。</p><p>所以他们列出的适用场景很贴 agent：多轮工具调用、长指令集、把整本文档放进提示、代码库问答。对 agent 来说，系统提示 + 工具定义 + 长期背景正好是稳定前缀，缓存收益最大。</p>' },
+      { h: '场景与取舍', html: '<p>成本结构要看清楚：Embedding 和重排单价低但调用量大，生成单价高但次数少，多 agent 又把 token 放大一个量级（官方数据：agent 约 4 倍、多 agent 约 15 倍于普通对话）。所以优化优先级不是「省 token 数量」，而是「省贵的 token」。</p><p>延迟上要区分首 token 时间和总时长：流式改善的是体感，不减少总计算。真正降总时长靠减少往返（并行工具调用）和减少步数。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>缓存会不会失效？</strong> 会，前缀一变就失效，所以要把稳定内容放前面、易变内容放后面。</li><li><strong>怎么定位成本大头？</strong> 按环节和按工具统计 token，通常工具返回和系统提示各占一大块。</li><li><strong>降本会不会降质？</strong> 会，必须配评估集回归，否则省下来的钱会以体验为代价。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只说「用便宜模型」，不讲任务分级与路由。</li><li>不做缓存，把稳定前缀每轮重发。</li><li>不量化，拍脑袋裁上下文导致效果崩。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Agent 大厂面试题汇总（GitHub）', url: 'https://github.com/Reus-Wang168/llm-master/blob/HEAD/docs/interview/llm/agent_interview.md', note: '含「Agent 的 Token 消耗很大怎么优化成本」的排序答法' },
+      { title: 'RAG 大厂面试题汇总', url: 'https://gitcode.csdn.net/69e75c5c0a2f6a37c5a15642.html', note: 'RAG 侧的 token 控制：压缩、窗口管理、模型路由、缓存' }
+    ],
+    refs: [
+      { title: 'Anthropic - Prompt caching', url: 'https://www.anthropic.com/news/prompt-caching', supports: '缓存频繁使用上下文；长提示成本最多降 90%、延迟最多降 85%；缓存写入贵 25%、读取按 10% 计价；适用多轮工具调用与长指令集' },
+      { title: 'Anthropic - How we built our multi-agent research system', url: 'https://www.anthropic.com/engineering/multi-agent-research-system', supports: 'agent 约 4x、多 agent 约 15x 于普通对话的 token；并行工具调用可将复杂查询耗时降低最多 90%' }
+    ]
+  },
+  {
+    id: 'ai-agent-evaluation',
+    title: 'Agent 的效果怎么评估？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:02',
+    read: 6,
+    hot: true,
+    tags: ['评估', 'LLM-as-Judge', '指标'],
+    summary: '分层建指标：任务成功率、子步骤成功率、轨迹质量、成本与延迟。方法上规则判定优先，开放式用 LLM-as-Judge，但评审模型有偏差，必须人工抽检校准。',
+    sections: [
+      { h: '30 秒速答', html: '<p>指标至少四层：</p><ul><li><strong>任务级</strong>：最终是否达成用户目标（成功率）。</li><li><strong>步骤级</strong>：检索命中、工具调用成功、参数校验通过的比例。</li><li><strong>轨迹质量</strong>：步数是否冗余、有没有来回犹豫、有没有重复调用。</li><li><strong>成本与延迟</strong>：单任务 token、P95 延迟。</li></ul><p>方法上：有硬性结果的用规则判定（订单号对不对、测试过没过），开放式用 <strong>LLM-as-Judge</strong>，但要有偏差意识和人工抽检。</p>' },
+      { h: '展开：LLM 评审的可信度边界', html: '<p>MT-Bench 那篇论文给了可引用的结论：强模型做评审（如 GPT-4）与人类偏好的一致率<strong>超过 80%</strong>，与人类之间的一致率相当。所以「用模型评模型」是可扩展且可解释的近似手段。</p><p>但同一篇也列了它的偏差：<strong>位置偏差、冗长偏好、自我增强偏差，以及推理能力有限</strong>。实践对策就是三条：交换候选顺序消除位置偏差、控制长度影响、抽一部分人工复核校准。</p>' },
+      { h: '场景与取舍', html: '<p>评估集怎么来？最实用的是<strong>用失败轨迹构造数据集</strong>：把线上失败的轨迹收集起来，人工标注错在哪个节点，再拿来当回归集。这样每次改动都能验证「上次踩的坑有没有回来」。</p><p>另外要区分「能力评估」和「回归评估」：前者用公开基准看模型行不行，后者用自家业务集看改动有没有退化。只跑公开榜不能证明你的 agent 在生产上没问题。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>评审模型和被评模型是同一个怎么办？</strong> 会有自我增强偏差，尽量换模型，或至少做人工抽检。</li><li><strong>开放式任务怎么定标准？</strong> 先写评分 rubric（准确性、完整性、引用支撑），再让评审按 rubric 打分，比一句「好不好」稳定得多。</li><li><strong>要不要评过程？</strong> 要。只看最终答案会漏掉「绕了 20 步才答对」这种成本问题。</li></ul>' },
+      { h: '易错点', html: '<ul><li>只报一个准确率，不分层不分工况。</li><li>把 LLM 评审当真理，不做抽检和偏差校正。</li><li>没有回归集，改一版好一版坏，无法判断。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: '2026 大模型智能体面试指南（CSDN）', url: 'https://blog.csdn.net/weixin_30558697/article/details/168503174', note: '提出任务级/子任务级/轨迹/成本四层指标与 LLM-as-Judge 结合' },
+      { title: 'AI Agent 开发岗面经', url: 'http://www.sheratonhq.com/news/67970', note: '提到线上答非所问如何用日志与打分 agent 排查' }
+    ],
+    refs: [
+      { title: 'Judging LLM-as-a-Judge with MT-Bench (arXiv 2306.05685)', url: 'https://arxiv.org/abs/2306.05685', supports: '强模型评审与人类偏好一致率超过 80%；存在位置、冗长、自我增强偏差与推理能力限制' },
+      { title: 'Anthropic - How we built our multi-agent research system', url: 'https://www.anthropic.com/engineering/multi-agent-research-system', supports: 'agent 评估需要理解交互模式而非单个 agent 行为；必须可观测、紧反馈' }
+    ]
+  },
+  {
+    id: 'ai-enterprise-agent-design',
+    title: '设计一个企业级 Agent 系统，要考虑哪些点？',
+    category: 'AI工程',
+    date: '2026-12-02',
+    time: '11:01',
+    read: 8,
+    hot: true,
+    tags: ['系统设计', '企业级', '架构'],
+    summary: '五个必答面：工具与权限、记忆与状态、可靠性与成本、可观测性、安全。加分在于说清「先 workflow 后 agent」的演进路径和失败兜底。',
+    sections: [
+      { h: '30 秒速答', html: '<p>按五层展开：</p><ol><li><strong>工具层</strong>：统一接入（MCP 或内部注册表），权限分级（只读/读写/管理员），调用审计。</li><li><strong>状态与记忆</strong>：会话内状态用 checkpointer 持久化，跨会话偏好用 store，长对话做摘要与裁剪。</li><li><strong>可靠性</strong>：最大步数与 token 预算、工具超时与重试、幂等、熔断与降级、人工审批。</li><li><strong>可观测性</strong>：全链路 trace（思考、工具、结果、耗时、token）、成本看板、错误分类。</li><li><strong>安全</strong>：防注入、最小权限、数据脱敏、敏感操作审计。</li></ol>' },
+      { h: '展开：演进路径比架构图更重要', html: '<p>Anthropic 的建议是先从最简单的方案起步，只在需要时增加复杂度——对多数应用，单次调用加检索和少样本示例就够。所以企业级设计的正确叙事是<strong>渐进</strong>：先用 workflow 把主干流程跑通（可预测、可审计），再把真正需要临场判断的节点换成 agent，稳定下来的路径再固化成 workflow。</p><p>多 agent 要放在最后考虑：官方数据显示多 agent 的 token 是普通对话的 15 倍左右，只有在任务价值高、能真正并行、信息量超过单窗口时才划算。</p>' },
+      { h: '场景与取舍', html: '<p>三个绕不开的取舍：<strong>自主性 vs 可审计</strong>（越自主越难解释）、<strong>延迟 vs 质量</strong>（多轮检索和重排都换质量）、<strong>成本 vs 覆盖</strong>（工具越多能力越强但误选和 token 都上升）。</p><p>还有一个组织层面的：工具由谁维护。工具散落在各业务团队时，描述质量参差不齐，agent 表现会莫名其妙地差——这也是 MCP 这类标准化的真正价值：把工具变成有 owner 的服务。</p>' },
+      { h: '高频追问', html: '<ul><li><strong>怎么灰度上线？</strong> 先内部只读场景，再放开写操作且必过审批，最后才谈自主执行。</li><li><strong>怎么控成本？</strong> 预算按任务设上限，缓存稳定前缀，模型路由，按环节统计 token。</li><li><strong>出错了怎么复盘？</strong> 靠 trace 回放：定位是工具错、检索错还是决策错，再把这条轨迹加进回归集。</li></ul>' },
+      { h: '易错点', html: '<ul><li>一上来画多 agent 大图，不讲为什么需要多 agent。</li><li>只讲功能不讲权限、审计、兜底。</li><li>没有成本与延迟预算，方案落不了地。</li></ul>' }
+    ],
+    sourceHints: [
+      { title: 'Agent 大厂面试题汇总（GitHub）', url: 'https://github.com/Reus-Wang168/llm-master/blob/main/docs/interview/llm/agent_interview.md', note: '给出企业级 Agent 系统设计的五个必答要点' },
+      { title: '2026 大模型智能体面试指南', url: 'https://blog.csdn.net/weixin_30558697/article/details/168503174', note: '从核心考点到生产级系统设计的组织方式' }
+    ],
+    refs: [
+      { title: 'Anthropic - Building effective agents', url: 'https://www.anthropic.com/engineering/building-effective-agents', supports: '建议从最简方案起步、只在需要时增加复杂度；agent 需沙箱测试与护栏；workflow 提供可预测性' },
+      { title: 'OWASP - LLM01:2025 Prompt Injection', url: 'https://genai.owasp.org/llmrisk/llm01-prompt-injection/', supports: '最小权限、高危操作人工审批、隔离不可信内容、审计与对抗测试' },
+      { title: 'Anthropic - How we built our multi-agent research system', url: 'https://www.anthropic.com/engineering/multi-agent-research-system', supports: '多 agent 约 15x token；仅在高价值、可并行、超单窗口信息量时适用' }
+    ]
   }
 ];
 
